@@ -8,10 +8,19 @@ does not have to rediscover it. Inspired by
 
 ## Why this is possible at all
 
-Isle of Reveries (Steam app 3100970) is **not** compiled to machine code. The Steam/Linux build is a
-**Construct 3 desktop export**: the whole game is HTML5 + JavaScript (WebGL canvas, module worker,
-WebAudio/WebM media) packed into `www/assets.dat` and executed by a CEF (Chromium Embedded
-Framework) shell. The native part of the PC build is only a thin wrapper:
+Isle of Reveries (Steam app 3100970) is **not** compiled to machine code. The Steam builds
+(Windows and Linux depots alike) are **Construct 3 desktop exports**: the whole game is HTML5 +
+JavaScript (WebGL canvas, module worker, WebAudio/WebM media) packed into `www/assets.dat` and
+executed by a CEF (Chromium Embedded Framework) shell. The native part of the PC build is only a
+thin wrapper:
+
+> Both PC builds ship the same Construct 3 web export at `www/assets.dat` (Windows launcher
+> `Isle_of_Reveries.exe`, Linux launcher `Isle_of_Reveries`); the importer reads only that bundle,
+> so it is not tied to Windows. Everything below was verified against the **Linux** Steam build
+> (Build 26020230). The Windows build was not tested; because the app replaces the native wrapper
+> with `web-shim/` (written for the `linux-cef` export type found in the bundle), a Windows export
+> using a different wrapper protocol (e.g. `windows-webview2`) would need an extra shim path.
+> See [Limitations](TESTING.md#not-tested--known-gaps).
 
 | PC file | What it is | Android replacement |
 |---|---|---|

@@ -44,17 +44,25 @@ loopback server (desktop Chromium harness; see [docs/TESTING.md](docs/TESTING.md
 | | |
 |---|---|
 | **Device** | Android 8.0+ (API 26), any ABI supported by the system WebView (ARM64 phone/handheld, emulator, x86_64). Tested build targets the AYN Odin 3 Portal (Android 15, 16:9 landscape). |
-| **Game** | Your own PC/Steam copy of **Isle of Reveries** — you need `www/assets.dat` (~71 MB). |
+| **Game** | Your own **PC (Steam) copy of Isle of Reveries — the Windows or the Linux build**; the importer only needs `www/assets.dat` (~71 MB), which both platform depots ship. Verified with the **Linux** Steam build (Build 26020230); the Windows build is the same Construct 3 desktop export and is expected to work identically, but was not tested here. |
 | **Storage** | ~74 MB for the unpacked game + your saves. Importing peaks at roughly 220 MB (old + new copy + the copy of `assets.dat`), which is cleaned up afterwards. |
 | **Input** | On-screen touch controls, a physical controller, or a keyboard. |
 
 ## Installing and importing the game
 
 1. Build or download `app-debug.apk` (see [Building](#building)).
-2. On your PC, find the game folder: **Steam → Library → right-click Isle of Reveries → Manage →
-   Browse local files**. The file you need is `www/assets.dat`. You can copy just that file, or the
-   whole `Isle of Reveries` folder, or a zip of it, to your phone (for example to
+2. On your PC (Windows or Linux Steam), find the game folder: **Steam → Library → right-click Isle of
+   Reveries → Manage → Browse local files**. The file you need is `www/assets.dat` (`Isle of
+   Reveries/www/assets.dat` on both the Windows and the Linux build). You can copy just that file,
+   or the whole `Isle of Reveries` folder, or a zip of it, to your phone (for example to
    `Download/IsleOfReveries/`).
+   - The importer checks the bundle itself (magic `c3ab` + the required runtime files) instead of a
+     fixed game build number, so it accepts both platform builds. If a future game update changes
+     the bundle format it fails cleanly with "This file is not an Isle of Reveries assets.dat".
+   - Tested copy: Steam Linux build **26020230**; the Windows depot is the same Construct 3
+     desktop export (`Isle_of_Reveries.exe` + `www/assets.dat`) and the community translation
+     patches replace the same `www/assets.dat` on Windows, so it is expected to work — see
+     [Limitations](#limitations--notes).
 3. Install the APK and open **Isle of Reveries**. Tap **Select game files**:
    - **folder picker** (recommended): pick the folder containing `www/assets.dat`
      (e.g. `Download/IsleOfReveries`); the app looks for `assets.dat` up to 3 folders deep;
@@ -165,6 +173,14 @@ instructions and CI notes: [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Limitations / notes
 
+- **Platform coverage (Windows vs Linux PC builds):** the app only reads `www/assets.dat`, the
+  Construct 3 web export shared by the Windows and Linux Steam builds, so there is no
+  Windows-only requirement. Our end-to-end verification used the **Linux** Steam build (Build
+  26020230, the copy installed on this machine); the Windows build was not run here. If the
+  Windows export turns out to use a different desktop wrapper type inside its `www/assets.dat`
+  (the shim currently implements the `linux-cef` wrapper protocol), the shim would need a
+  Windows-wrapper path — report the console log from `chrome://inspect` / `adb logcat -s IORWeb`
+  if a Windows-imported copy fails to start.
 - **Not yet run on a physical device in this workspace.** The build environment had no connected
   Android device and no KVM, so the APK was compiled but the on-device UI could not be exercised
   here. Everything below the Android UI layer was tested end-to-end in desktop Chromium with the

@@ -94,6 +94,11 @@ APK contents checked with `unzip -l`: `assets/wrapper.js`, `assets/fs.js`, `asse
 
 ## Not tested / known gaps
 
+- **Windows PC build**: all game-level verification used the Steam **Linux** build (Build
+  26020230, installed in this workspace). The Windows depot ships the same `www/assets.dat`
+  (Construct 3 desktop export, `Isle_of_Reveries.exe`) and should import the same way, but it was
+  not run here. If its web export uses a different wrapper protocol than `linux-cef`, the shim
+  needs a Windows-wrapper addition.
 - **On-device Android UI**: launcher layout/insets, SAF folder/document pickers, import progress,
   the `WebView` loading the loopback server, touch overlay gestures, layout editor, hardware
   controller forwarding, immersive mode and the back dialog have only been compiled and reviewed,

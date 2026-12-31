@@ -213,6 +213,18 @@ closes every activity in the task and removes it from recents.
   This is the same `window.close()` the game's own Quit/Exit triggers; the menu item itself was
   not re-tapped after the fix.
 
+### Release build installed over debug
+
+`./scripts/build-release.sh` (assembleRelease + zipalign + apksigner with the workspace debug
+keystore) produced `app-release.apk` (751,425 bytes, 734 KB). `adb install -r` over the installed
+debug build succeeded because the signer is the same; `dumpsys package` then reported
+`flags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]` and `pkgFlags` likewise — no
+`DEBUGGABLE` — and the manifest has no `android:debuggable` attribute. The launcher still showed
+the 4 saves (2.9 MB) and the previous settings (Start directly on, on-screen controls off), so the
+in-place upgrade kept the imported game files and saves. While the app was running, no
+`webview_devtools_remote_<pid>` socket existed (`/proc/net/unix`), i.e. WebView remote debugging
+is off in release.
+
 ### Chinese game bundle on device
 
 The user's patched `www/assets.dat` (from `ZzySlhbcf/IsleOfReveriesHan`, 75,169,868 bytes) was

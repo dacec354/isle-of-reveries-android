@@ -230,8 +230,13 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
 cd isle-of-reveries-android
 ./scripts/build.sh                       # assembleDebug → app/build/outputs/apk/debug/app-debug.apk
 ./scripts/build.sh clean assembleDebug --offline
+./scripts/build-release.sh               # non-debuggable release APK → app/build/outputs/apk/release/app-release.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+Release builds turn `android:debuggable` off (and with it WebView remote debugging).
+`scripts/build-release.sh` signs the release APK with the same certificate as the debug build,
+so it can replace an installed debug APK in place and keep the imported game files and saves.
 
 The repository is a plain Gradle project (AGP 8.7.3, Kotlin 2.0.21, Gradle 8.9 wrapper, minSdk 26,
 compile/target SDK 35, **no third-party dependencies** — just the Android framework and Kotlin

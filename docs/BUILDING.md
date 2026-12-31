@@ -86,11 +86,32 @@ configuration. No extra SDK components or dependencies need installing beyond pl
 build-tools 35.0.0. (The Kotlin plugin, AGP and wrapper are downloaded through the normal Gradle
 repositories on the first sync.)
 
-## Release builds
+## Release builds (non-debuggable)
 
-The project has no release signing config. For a personal release APK either build with
-`./gradlew assembleRelease` (it produces an unsigned APK; AGP's debug signing fallback does not
-apply to release) and sign it, or add your own `signingConfig` to `app/build.gradle.kts`:
+A release build has `android:debuggable` off, so WebView remote debugging is disabled as well. The
+project has no release signing config in Gradle: plain `assembleRelease` produces an unsigned APK,
+so `scripts/build-release.sh` builds, zipaligns and signs it:
+
+```bash
+./scripts/build-release.sh
+# → app/build/outputs/apk/release/app-release.apk  (non-debuggable, signed)
+```
+
+For personal sideloading the script signs with the workspace debug keystore
+(`$ANDROID_USER_HOME/debug.keystore`, alias `androiddebugkey`, password `android`) — the same
+certificate as the debug APK, so `adb install -r` can replace an installed debug APK **in place**
+and keep the imported game files and saves. (Android checks the signer on update; a release APK
+signed with a different key would be rejected unless the old app were uninstalled, which deletes
+its private storage.)
+
+For distribution with your own key, override the keystore settings:
+
+```bash
+RELEASE_KEYSTORE=my-release.keystore RELEASE_KEY_ALIAS=mykey RELEASE_KEYSTORE_PASS=... \
+  ./scripts/build-release.sh
+```
+
+Or sign manually:
 
 ```bash
 # inside a shell with scripts/env.sh sourced (or ANDROID_HOME/JAVA_HOME set)

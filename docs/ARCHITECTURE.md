@@ -75,7 +75,13 @@ and the build offline-friendly.
    `files/game/www.new`, then replaces `files/game/www` and deletes the temporary files. The old
    install is only replaced after a complete, validated extraction. Progress is reported 0–100 %.
    If **Start directly** is enabled and the game is installed, the launcher starts the game and
-   finishes immediately. It also publishes the long-press dynamic shortcut **Settings**; see
+   finishes immediately. This is evaluated in `MainActivity.onResume()` (`maybeStartDirect()`), not
+   `onCreate()`, because reopening the app from the launcher icon while the launcher activity is
+   still alive only brings the task to the front (no new intent, so no `onCreate`/`onNewIntent`).
+   The **Settings** shortcut and `EXTRA_SKIP_DIRECT` (Quit to launcher) show the launcher once and
+   their markers are consumed; returning from the layout editor or a SAF picker sets
+   `skipDirectOnce` so it does not jump into the game. The launcher also publishes the long-press
+   dynamic shortcut **Settings**; see
    [Launcher shortcuts, game category and language](#launcher-shortcuts-game-category-and-language).
 2. **PLAY** starts **GameActivity** (landscape, immersive, keep screen on).
 3. `GameActivity` starts **`GameHttpServer`** on `127.0.0.1` (prefers port 39361 so
@@ -364,8 +370,9 @@ GameActivity key/motion ──┘       (touch + hardware merged)          │
   earlier build had one and it was removed at the user's request.) The intent targets
   `MainActivity` with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TOP` and the action
   `org.isleofreveries.android.SETTINGS`; it opens the launcher even when **Start directly** is on
-  and scrolls to the settings card (`pendingSettings` bypasses direct start in
-  `onCreate`/`onResume`; `onNewIntent` handles the shortcut when the launcher is already open).
+  and scrolls to the settings card (`pendingSettings` in `onCreate` plus the `ACTION_SETTINGS`
+  marker consumed by `maybeStartDirect()`; `onNewIntent` handles the shortcut when the launcher is
+  already open, and the marker is cleared so the next icon tap starts the game directly again).
 - **Language:** all app UI strings live in `res/values/strings.xml` (English default) and
   `res/values-zh/strings.xml` (Simplified Chinese). Android picks `values-zh` for a Chinese system
   locale (or per-app language) and falls back to English otherwise; there is no in-app language

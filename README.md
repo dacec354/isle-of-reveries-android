@@ -159,8 +159,11 @@ ports — use **Export saves** to keep a copy.
 
 The ready screen has:
 
-- **Start directly** — skip the launcher and open the game straight away (the game's Back dialog
-  brings you back to the launcher).
+- **Start directly** — skip the launcher and open the game straight away. It also applies when
+  you reopen the app from the launcher icon while the launcher is still in memory. The game's
+  Back → *Quit to launcher* and the long-press **Settings** shortcut still show the launcher
+  (once), so you can reach the settings; after that, tapping the icon goes straight to the game
+  again.
 - **On-screen controls** — show/hide the touch gamepad. Hide it when using a controller/keyboard.
 - **Fade controls while idle** — the gamepad dims to ~60 % after ~2.6 s without touch.
 - **Left-handed controls** — mirrors the whole layout horizontally.
@@ -252,7 +255,10 @@ instructions and CI notes: [docs/BUILDING.md](docs/BUILDING.md).
   settings (`docs/media/device-settings-shortcut-zh.png`; the user confirmed the Odin launcher's
   long-press menu shows 设置); the manifest marks the app as a game (`isGame=true`,
   `appCategory=game`); the stick knob follows the finger
-  (`docs/media/device-stick.png`) and the 60 % idle fade is visible (`docs/media/device-overlay-faded.png`).
+  (`docs/media/device-stick.png`) and the 60 % idle fade is visible (`docs/media/device-overlay-faded.png`);
+  **Start directly** was fixed to also apply when the app is reopened from the launcher icon while
+  the launcher activity is still alive (verified cold start, Settings shortcut → Home → icon, and
+  Quit to launcher → Home → icon).
   Bugs found on device were fixed: an immersive-mode NPE before `setContentView`, a missing
   `INTERNET` permission (needed for the loopback server), the wordmark being clipped to "ISLE",
   a stale joystick knob (missing `invalidate()` on `ACTION_MOVE`; the game input itself was fine),

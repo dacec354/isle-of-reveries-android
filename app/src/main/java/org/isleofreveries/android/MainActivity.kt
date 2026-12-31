@@ -71,6 +71,8 @@ class MainActivity : Activity() {
     private var busy = false
     private var settingsCard: View? = null
     private var pendingSettings = false
+    private var directStarted = false
+    private var skipDirectOnce = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -98,12 +100,9 @@ class MainActivity : Activity() {
         setContentView(root)
         applyEdgeInsets()
         refreshUi()
-
-        // Direct start skips the launcher unless we were opened from the "Settings" shortcut.
-        if (!pendingSettings && prefs.startDirect && prefs.gameInstalled && !intent.getBooleanExtra(EXTRA_SKIP_DIRECT, false)) {
-            startGame()
-            finish()
-        }
+        // Direct start is handled in onResume(): it has to cover reopening the app from the
+        // launcher icon while this activity is still alive (Android only brings the task to the
+        // front then, with no new onCreate/onNewIntent).
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -115,7 +114,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Long-press shortcuts on the launcher icon: Play and Settings, like CelesteAndroid. */
+    /** Long-press "Settings" shortcut on the launcher icon, like CelesteAndroid. */
     private fun publishShortcuts() {
         try {
             val manager = getSystemService(ShortcutManager::class.java) ?: return
@@ -333,6 +332,7 @@ class MainActivity : Activity() {
             setPadding(0, Ui.dp(this@MainActivity, 10f), 0, 0)
         }
         actions.addView(Ui.ghostButton(this, getString(R.string.edit_layout)) {
+            skipDirectOnce = true
             startActivity(Intent(this@MainActivity, TouchLayoutEditorActivity::class.java))
         })
         actions.addView(Ui.ghostButton(this, getString(R.string.game_files)) { showGameFilesDialog() }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 8f)))
@@ -436,6 +436,42 @@ class MainActivity : Activity() {
             pendingSettings = false
             if (prefs.gameInstalled) scrollToSettings()
         }
+        maybeStartDirect()
+    }
+
+    /**
+     * "Start directly" should take effect whenever the app is opened from the launcher icon,
+     * including when [MainActivity] is still alive and Android merely brings its task to the
+     * front (that delivers no new intent, so onCreate/onNewIntent are not called).
+     *
+     * The "Settings" shortcut and the game's "Quit to launcher" open the launcher on purpose;
+     * they show it for this visit and have their marker consumed, so the next icon tap goes
+     * straight into the game again.
+     */
+    private fun maybeStartDirect() {
+        if (directStarted || busy) return
+        val current = intent
+        val fromSettings = current?.action == ACTION_SETTINGS
+        val skip = current?.getBooleanExtra(EXTRA_SKIP_DIRECT, false) == true
+        if (fromSettings || skip) {
+            if (current != null) {
+                current.removeExtra(EXTRA_SKIP_DIRECT)
+                current.action = Intent.ACTION_MAIN
+                setIntent(current)
+            }
+            skipDirectOnce = false
+            return
+        }
+        if (skipDirectOnce) {
+            // Returning from our own screen (layout editor, SAF picker) is not an app launch.
+            skipDirectOnce = false
+            return
+        }
+        if (prefs.startDirect && prefs.gameInstalled) {
+            directStarted = true
+            startGame()
+            finish()
+        }
     }
 
     // ---------------------------------------------------------------- actions
@@ -445,6 +481,9 @@ class MainActivity : Activity() {
             refreshUi()
             return
         }
+        // Coming back from the game (quit dialog / Back) must show the launcher, not bounce
+        // straight back into the game through maybeStartDirect().
+        skipDirectOnce = true
         startActivity(Intent(this, GameActivity::class.java))
     }
 
@@ -463,9 +502,11 @@ class MainActivity : Activity() {
         pickStatus.text = ""
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        skipDirectOnce = true
         try {
             startActivityForResult(intent, REQ_PICK_GAME_FOLDER)
         } catch (e: Exception) {
+            skipDirectOnce = false
             pickStatus.text = getString(R.string.no_file_manager_folder)
         }
     }
@@ -477,9 +518,11 @@ class MainActivity : Activity() {
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        skipDirectOnce = true
         try {
             startActivityForResult(intent, REQ_PICK_ASSETS_FILE)
         } catch (e: Exception) {
+            skipDirectOnce = false
             pickStatus.text = getString(R.string.no_file_manager_file)
         }
     }
@@ -491,9 +534,11 @@ class MainActivity : Activity() {
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        skipDirectOnce = true
         try {
             startActivityForResult(intent, REQ_PICK_ZIP)
         } catch (e: Exception) {
+            skipDirectOnce = false
             pickStatus.text = getString(R.string.no_file_manager_file)
         }
     }
@@ -502,9 +547,11 @@ class MainActivity : Activity() {
         if (busy) return
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        skipDirectOnce = true
         try {
             startActivityForResult(intent, REQ_PICK_SAVE_FOLDER)
         } catch (e: Exception) {
+            skipDirectOnce = false
             toast(getString(R.string.no_file_manager_folder))
         }
     }
@@ -521,9 +568,11 @@ class MainActivity : Activity() {
             .setPositiveButton(R.string.choose_folder) { _, _ ->
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                skipDirectOnce = true
                 try {
                     startActivityForResult(intent, REQ_EXPORT_SAVES)
                 } catch (e: Exception) {
+                    skipDirectOnce = false
                     toast(getString(R.string.no_file_manager_folder))
                 }
             }

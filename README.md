@@ -214,9 +214,11 @@ the game's keyboard defaults (movement: WASD — or the arrow keys depending on 
    state. `AndroidHost.kt` is the only bridge to Android and backs the save files
    (`fsRead/fsWrite/fsCreateFolder/fsDelete/fsList/fsMove/fsCopy`). The game's own
    **Quit / Exit** menu item ends in `window.close()` (Construct's Browser *Close* action);
-   `android-bridge.js` remaps that to `AndroidHost.exitApp()`, which calls `finishAndRemoveTask()`
-   so the app closes exactly like the desktop window would, instead of freezing on its darkened
-   last frame. The Android Back button keeps its own dialog (*Quit to launcher* / *Keep playing*).
+   `android-bridge.js` remaps that to `AndroidHost.exitApp()`, which calls
+   `AppTask.finishAndRemoveTask()` on the app's task, so the whole app closes exactly like the
+   desktop window would — including when the game was started from the launcher's **PLAY** button
+   (e.g. after the **Settings** shortcut, where the launcher sits below the game). The Android
+   Back button keeps its own dialog (*Quit to launcher* / *Keep playing*).
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
 [runtime protocol notes](docs/runtime-notes.md) · [testing](docs/TESTING.md).

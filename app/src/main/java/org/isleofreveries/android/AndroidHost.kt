@@ -1,6 +1,7 @@
 package org.isleofreveries.android
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -200,7 +201,21 @@ class AndroidHost(private val context: Context, private val input: InputState) {
     fun exitApp() {
         Log.i(TAG, "exitApp requested by the game")
         mainHandler.post {
-            (context as? Activity)?.finishAndRemoveTask()
+            val activity = context as? Activity ?: return@post
+            // The game can be started from MainActivity (Settings shortcut -> PLAY), so the
+            // launcher may sit below GameActivity in the same task. Activity.finishAndRemoveTask()
+            // only removes the task when called on its root, which would just reveal the launcher
+            // page; AppTask.finishAndRemoveTask() closes the whole task from any of its activities.
+            val am = activity.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            // TaskInfo.id is the task id on all supported API levels (taskId needs API 29).
+            @Suppress("DEPRECATION")
+            val appTask = am?.appTasks?.firstOrNull { it.taskInfo.id == activity.taskId }
+            if (appTask != null) {
+                appTask.finishAndRemoveTask()
+            } else {
+                activity.finishAffinity()
+                activity.finishAndRemoveTask()
+            }
         }
     }
 

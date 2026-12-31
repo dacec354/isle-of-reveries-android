@@ -129,7 +129,8 @@ and the build offline-friendly.
     finishes the game activity. **The game's own Quit/Exit menu item** is different: Construct's
     Browser *Close* action calls `window.close()` in `scripts/main.js` (`_OnClose`), which a
     WebView ignores; `android-bridge.js` overrides `window.close` with
-    `AndroidHost.exitApp()` → `finishAndRemoveTask()`, closing the whole app.
+    `AndroidHost.exitApp()` → `AppTask.finishAndRemoveTask()` on the app's task, closing the whole
+    app (including a `MainActivity` sitting below the game when it was started from the launcher).
 
 ## Construct 3 `assets.dat` ("c3ab") format
 
@@ -281,8 +282,11 @@ It also maps the game's own exit path: `scripts/main.js` handles Construct's Bro
 action (`_OnClose`) with `window.close()`. Android WebView ignores `window.close()` for a page
 that was not opened by script (the game froze on its darkened last frame), so `android-bridge.js`
 replaces `window.close` with `AndroidHost.exitApp()`, and `AndroidHost` calls
-`finishAndRemoveTask()` on the activity. Without `AndroidHost` the original `window.close` is
-left untouched.
+`AppTask.finishAndRemoveTask()` for the activity's task. (`Activity.finishAndRemoveTask()` only
+removes the task when called on its root; when the game was opened from the launcher via PLAY,
+`MainActivity` is below `GameActivity`, and `Activity.finishAndRemoveTask()` merely revealed the
+launcher/settings page and left an empty task in recents.) Without `AndroidHost` the original
+`window.close` is left untouched.
 
 ## `AndroidHost` bridge contract
 
@@ -299,7 +303,7 @@ All methods are synchronous and return JSON strings (except `inputState`, `versi
 | `fsList(tag, path, recursive)` | `{ok:true, files:[...], folders:[...]}` |
 | `fsMove(tag, src, dest)`, `fsCopy(tag, src, dest)` | `{ok:true}` |
 | `inputState()` | `{"b":bitmask,"ax":x,"ay":y}` |
-| `exitApp()` | none — the game's own Quit/Exit (via `window.close`); finishes the activity and removes its task |
+| `exitApp()` | none — the game's own Quit/Exit (via `window.close`); finishes and removes the app's task, including `MainActivity` below the game |
 | `version()`, `log(msg)`, `toast(msg)` | app version / logcat / toast |
 
 `tag` is accepted but all tags map to the same private save root. Paths are canonicalised and

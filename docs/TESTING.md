@@ -11,7 +11,7 @@ This page records what was verified, how, and what was **not** verified.
 | Full runtime with the real game (desktop Chromium) | Unpacked export + `web-shim/` served locally; virtual gamepad and synthetic keyboard; real PC saves seeded | Title screen → save slots → LOAD → MANUAL → **loaded a 1,356,619-character PC save** → in-game world with HUD; left stick movement, Jump and Start (EQUIP) work; real `settings.json` write round-trip; new-game intro works without saves. Screenshots: `docs/media/`, logs/shots in `.ref/reveries-test/shots/` |
 | APK build | `./scripts/build.sh assembleDebug` (online and offline) + `aapt2` / `zipinfo` checks | `app/build/outputs/apk/debug/app-debug.apk` (~920 KB); package `org.isleofreveries.android`, versionName 1.0.0, minSdk 26, target/compile 35, label "Isle of Reveries"; manifest has the three activities; APK assets contain `wrapper.js`, `fs.js`, `steam.js`, `input.js`, `android-bridge.js` |
 | Windows-built bundle (community Chinese patch) | Downloaded `www/assets.dat` from [ZzySlhbcf/IsleOfReveriesHan](https://github.com/ZzySlhbcf/IsleOfReveriesHan) (md5 `ca53b9…`, 75,169,868 bytes); extracted with both parsers; served by `GameHttpServer` (with the `windows-webview2` → `linux-cef` rewrite) + `web-shim/` + mock `AndroidHost` in Chromium; real PC saves seeded | 827 files, 74 MB; Kotlin and Python output identical; runtime hook runs (`__isleCNPatched` true) and translates; load-choice screen shows “朝圣者圣殿”, EQUIP shows “装备 / 朝圣者之剑” (`docs/media/zh-load.png`, `zh-equip.png`); real save loads into the world. Some baked-in menu labels (LOAD / NEW / BACK) stay English, as in the patch itself |
-| On-device (AYN Odin 3 Portal, Android 15) | `adb install`, APK launched, game files + saves seeded via `run-as`, synthetic touches/paths, screenshots + logcat | Launcher (English `docs/media/device-launcher.png`, Chinese `device-launcher-zh.png`) and PLAY → WebView → title → save-slot screen (`device-gameplay.png`); game played for tens of minutes at ~60 fps (user report). Chinese Windows-built bundle (827 files) seeded and played on device with Chinese load/EQUIP screens. Launcher + shortcut labels follow system language (zh-CN → Chinese, en-US app locale → English, then restored); the `settings` dynamic shortcut present with localized label and correct intent (the Play shortcut was removed at the user's request); **Start directly** verified on cold start and warm icon reopen; `aapt2` confirms `isGame=true`, `appCategory=game`; stick knob follows the finger (`device-stick.png`); 60 % idle fade visible (`device-overlay-faded.png`). Fixed on-device bugs: immersive NPE before `setContentView`, missing `INTERNET`, wordmark clipped to "ISLE", hard-coded English launcher, stale stick knob, Start directly ignored on warm launcher reopen, in-game Quit/Exit freezing on a dark frame (window.close is a no-op in WebView). Not exercised from the UI: SAF import/export, layout editor, hardware gamepad, big save write, multiplayer, launcher game-grouping (the long-press popup itself was confirmed by the user on the Odin launcher) |
+| On-device (AYN Odin 3 Portal, Android 15) | `adb install`, APK launched, game files + saves seeded via `run-as`, synthetic touches/paths, screenshots + logcat | Launcher (English `docs/media/device-launcher.png`, Chinese `device-launcher-zh.png`) and PLAY → WebView → title → save-slot screen (`device-gameplay.png`); game played for tens of minutes at ~60 fps (user report). Chinese Windows-built bundle (827 files) seeded and played on device with Chinese load/EQUIP screens. Launcher + shortcut labels follow system language (zh-CN → Chinese, en-US app locale → English, then restored); the `settings` dynamic shortcut present with localized label and correct intent (the Play shortcut was removed at the user's request); **Start directly** verified on cold start and warm icon reopen; `aapt2` confirms `isGame=true`, `appCategory=game`; stick knob follows the finger (`device-stick.png`); 60 % idle fade visible (`device-overlay-faded.png`). Fixed on-device bugs: immersive NPE before `setContentView`, missing `INTERNET`, wordmark clipped to "ISLE", hard-coded English launcher, stale stick knob, Start directly ignored on warm launcher reopen, in-game Quit/Exit freezing on a dark frame (window.close is a no-op in WebView) and, once that was fixed, revealing the launcher/settings page when the game had been started from the launcher. Not exercised from the UI: SAF import/export, layout editor, hardware gamepad, big save write, multiplayer, launcher game-grouping (the long-press popup itself was confirmed by the user on the Odin launcher) |
 
 ## 1. Bundle parser
 
@@ -192,16 +192,26 @@ spot restores full opacity and 6 s later the overlay is at 60 % alpha
 Construct's Browser *Close* action ends in `window.close()` (`scripts/main.js` `_OnClose`).
 Android WebView ignores `window.close()` for a page that was not opened by script, which left the
 game frozen on its darkened last frame. Fix: `android-bridge.js` overrides `window.close` with
-`AndroidHost.exitApp()`; `AndroidHost.exitApp()` calls `finishAndRemoveTask()` on the activity.
+`AndroidHost.exitApp()`; `AndroidHost.exitApp()` calls `AppTask.finishAndRemoveTask()` on the
+app's task (from `ActivityManager.getAppTasks()`, matched by `activity.taskId`). Using
+`Activity.finishAndRemoveTask()` only removed the task when called on its root: when the game was
+started from the launcher (`MainActivity` below `GameActivity`), it finished the game and revealed
+the launcher/settings page, leaving an empty task in recents; `AppTask.finishAndRemoveTask()`
+closes every activity in the task and removes it from recents.
 
 - Chromium: a stub `AndroidHost.exitApp` + `android-bridge.js` makes `window.close()` increment the
   stub once and keeps the page open; without `AndroidHost` the original `window.close` is left alone.
-- Odin (debug WebView): launched the game, forwarded the WebView devtools socket
+- Odin (debug WebView): forwarded the WebView devtools socket
   (`adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>`) and sent
-  `Runtime.evaluate("window.close()")` over CDP to the game page. The whole app closed:
-  `dumpsys activity activities` had no `org.isleofreveries.android` activity afterwards and the
-  top resumed activity became the home launcher. This is the same `window.close()` the game's own
-  Quit/Exit triggers; the menu item itself was not re-tapped after the fix.
+  `Runtime.evaluate("window.close()")` over CDP to the game page, for both launch paths:
+  - **Start directly from the icon**: `GameActivity` is the task root; afterwards no
+    `org.isleofreveries.android` activity/task appeared in `dumpsys activity activities`, the
+    top resumed activity was the home launcher, and the app was not in visible recents.
+  - **Launcher (Settings shortcut) → PLAY**: `MainActivity` sat below `GameActivity` in the same
+    task; after `window.close()` both activities were gone, the top activity was the home
+    launcher and `org.isleofreveries.android` was absent from the visible recents.
+  This is the same `window.close()` the game's own Quit/Exit triggers; the menu item itself was
+  not re-tapped after the fix.
 
 ### Chinese game bundle on device
 

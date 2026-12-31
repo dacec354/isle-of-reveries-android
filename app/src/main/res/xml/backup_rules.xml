@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cloud backup keeps saves and settings, never the ~74 MB of imported game files. -->
+<full-backup-content>
+    <exclude domain="file" path="game/" />
+    <exclude domain="file" path="import/" />
+</full-backup-content>

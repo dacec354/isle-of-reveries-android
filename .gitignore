@@ -1,0 +1,15 @@
+# Gradle / 构建产物
+.gradle/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+# 工作区本地工具链（位于项目目录之外，此处仅作兜底）
+.toolchain/

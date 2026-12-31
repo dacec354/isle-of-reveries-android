@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cloud backup / device transfer keeps saves and settings, never the imported game files. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="game/" />
+        <exclude domain="file" path="import/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="game/" />
+        <exclude domain="file" path="import/" />
+    </device-transfer>
+</data-extraction-rules>

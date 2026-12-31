@@ -1,0 +1,358 @@
+# Architecture and porting notes
+
+This document explains how isle-of-reveries-android runs a Windows/Linux PC game on Android and
+how each non-obvious problem was solved, so the next person porting a Construct 3 desktop export
+does not have to rediscover it. Inspired by
+[CelesteAndroid](https://github.com/BelmanteGu/CelesteAndroid)'s
+`docs/ARCHITECTURE.md`, from which the flow, save and touch-control ideas are borrowed.
+
+## Why this is possible at all
+
+Isle of Reveries (Steam app 3100970) is **not** compiled to machine code. The Steam/Linux build is a
+**Construct 3 desktop export**: the whole game is HTML5 + JavaScript (WebGL canvas, module worker,
+WebAudio/WebM media) packed into `www/assets.dat` and executed by a CEF (Chromium Embedded
+Framework) shell. The native part of the PC build is only a thin wrapper:
+
+| PC file | What it is | Android replacement |
+|---|---|---|
+| `Isle_of_Reveries` (ELF) + `libcef.so` | CEF browser shell | Android system `WebView` |
+| `www/assets.dat` | Construct 3 asset bundle (`c3ab`) | Read on-device from the user's copy (`C3ab.kt`) |
+| `scirra-filesystem-x64.ext.so` | `scirra-file-system` wrapper extension: saves in `Documents/IsleOfReveries` | `web-shim/fs.js` → `AndroidHost` → app-private `files/IsleOfReveries/` |
+| `steamworks-x64.ext.so` + `libsteam_api.so` | `scirra-steam` wrapper extension | `web-shim/steam.js` stub (`isAvailable:false`; not used by the game's events) |
+| CEF wrapper protocol (`c3_linux_cef_*`) | page ↔ native message pump | `web-shim/wrapper.js` in JavaScript |
+| keyboard / gamepad / mouse | input | `web-shim/input.js` virtual gamepad + native touch overlay / hardware controller |
+
+Android's system WebView is Chromium, so the original web export runs as authored. The game files
+are **never modified and never redistributed**; they are unpacked from the copy the user owns.
+
+## Components
+
+```
+app/src/main/java/org/isleofreveries/android/
+  MainActivity.kt            launcher: welcome / ready screens, import, saves, settings
+  GameActivity.kt            full-screen WebView host, WebView config, hardware gamepad, back dialog
+  GameInstaller.kt           SAF import (folder, assets.dat, .zip) → validated extract into private storage
+  C3ab.kt                    Construct 3 "c3ab" bundle reader and extractor (pure JVM)
+  GameHttpServer.kt          loopback HTTP server + shim script injection (pure JVM)
+  AndroidHost.kt             @JavascriptInterface bridge: save FS + input state
+  SaveManager.kt             import/export PC saves through SAF
+  Saf.kt                     DocumentsContract helpers (no AndroidX)
+  TouchOverlayView.kt        on-screen gamepad: drawing, multi-touch, fade, editor drag/resize
+  TouchLayout.kt             control layout model (defaults, JSON persistence, mirroring)
+  TouchLayoutEditorActivity.kt  layout editor UI
+  InputState.kt              merged touch + physical-controller virtual gamepad state
+  Prefs.kt                   SharedPreferences
+  Ui.kt                      palette and view builders (Pixelify Sans, rounded cards/chips)
+web-shim/                    bundled into the APK as assets by app/build.gradle.kts
+  wrapper.js                 linux-cef wrapper protocol
+  fs.js                      FileSystem plugin emulation (AndroidHost / IndexedDB / localStorage)
+  steam.js                   Steamworks stub
+  input.js                   virtual gamepad + synthetic keyboard
+  android-bridge.js          AndroidHost.inputState() polling → virtual gamepad
+scripts/                     build.sh / env.sh, extract-assets.py (desktop reference unpacker)
+```
+
+No third-party libraries are used: framework APIs + Kotlin stdlib only. That keeps the APK ~0.9 MB
+and the build offline-friendly.
+
+## Boot sequence on Android
+
+1. **MainActivity** (launcher). If the game is not imported, the user picks their game folder,
+   `www/assets.dat` or a `.zip`. `GameInstaller` finds `assets.dat`, copies it to a temporary
+   file, validates the bundle (`C3abBundle.open`), checks free space, extracts to
+   `files/game/www.new`, then replaces `files/game/www` and deletes the temporary files. The old
+   install is only replaced after a complete, validated extraction. Progress is reported 0–100 %.
+   If **Start directly** is enabled and the game is installed, the launcher starts the game and
+   finishes immediately.
+2. **PLAY** starts **GameActivity** (landscape, immersive, keep screen on).
+3. `GameActivity` starts **`GameHttpServer`** on `127.0.0.1` (prefers port 39361 so
+   localStorage/IndexedDB keep the same origin; falls back to an ephemeral port). The URL is
+   `http://127.0.0.1:<port>/<token>/index.html`; `<token>` is a random per-session path segment so
+   other apps cannot read the game files. Loopback `http://127.0.0.1` counts as a secure context in
+   Chromium, so ES modules, module workers, WebAudio and `crypto.subtle` behave like on a normal
+   HTTPS web server.
+4. The server serves `index.html` with five `__ior/*.js` script tags injected before `</head>`
+   (no file on disk is patched), plus all unpacked files with correct MIME types, CORS headers,
+   `Cache-Control: no-store` and HTTP Range support for media. Missing `icons/icon-512.png`
+   (referenced as a favicon by the export but absent from the bundle) simply returns 404.
+5. The WebView loads that URL with `AndroidHost` exposed as `window.AndroidHost` and the
+   `TouchOverlayView` laid out above it.
+6. `scripts/main.js` constructs `RuntimeInterface({useWorker:true, exportType:"linux-cef", ...})`.
+   Because the export type is `linux-cef`, it calls
+   `self.c3_linux_cef_set_message_callback(cb)` and sends wrapper messages with
+   `self.c3_linux_cef_sendmessage(json)`. `wrapper.js` has installed both *before* `main.js`
+   runs (classic scripts in `<head>` execute before the deferred module script).
+7. `wrapper-init` → `wrapper-init-response` with `registeredComponentIds:
+   ["scirra-file-system","scirra-steam"]`. The runtime now reports both wrapper extensions as
+   available.
+8. The Construct runtime starts in a module worker (`workermain.js` + `scripts/c3main.js`); if
+   OffscreenCanvas WebGL is not available in the WebView's worker, `main.js`'s own feature
+   detection falls back to running the runtime on the main thread.
+9. The **FileSystem** plugin sends `init` → `{pickerTags:""}`; the game only uses the built-in
+   `<documents>` picker tag, which `fs.js` maps to the shim's save root.
+10. The **Steamworks_Ext** plugin sends `init` → `isAvailable:false` (plus harmless one-way
+    `run-callbacks` every tick). The game's event code never references the Steamworks plugin, so
+    play is unaffected.
+11. The game reads/writes its saves through FileSystem wrapper messages → `fs.js` →
+    `AndroidHost` → `files/saves/IsleOfReveries/*.json`.
+12. Input: Construct's gamepad DOM handler polls `navigator.getGamepads()` every 4 ms. `input.js`
+    overrides `navigator.getGamepads()` to return a virtual "standard" pad; `android-bridge.js`
+    polls `AndroidHost.inputState()` each animation frame and updates that pad. The native
+    `TouchOverlayView` and physical-controller key/motion events write the same `InputState`.
+13. **Back** opens an "Leave Isle of Reveries?" dialog; *Quit to launcher* starts `MainActivity`
+    with `EXTRA_SKIP_DIRECT=true` (so Start directly does not immediately relaunch the game) and
+    finishes the game activity.
+
+## Construct 3 `assets.dat` ("c3ab") format
+
+The Steam build's entire web export is in `www/assets.dat` (74,143,385 bytes for this game).
+The Android parser is `C3ab.kt`; `scripts/extract-assets.py` is the identical reference
+implementation used for desktop testing.
+
+```
+Header (64 bytes, 0x00–0x3F):
+  0x00  "c3ab"
+  0x04  u64  16              (format/header version)
+  0x0c  u32  0
+  0x10  "fdir"
+  0x14  u64  directory size  (0xD16C here)
+  0x1C  u32  record count    (801 here: 800 files + 1 "blob" record)
+  0x20  …    reserved zeros
+Records (big-endian) starting at 0x40, count times:
+  u32  type (0)
+  u8   nameLength
+  name name (UTF-8)
+  u32  tag
+  if tag == "blob" (0x626C6F62):
+      u64 totalBlobSize
+      (this record is last; it names the final file, stored at the end of the blob)
+  else:
+      u32  hash (0)
+      u64  end                – end offset of THIS file in the data blob
+      u64  nextSize           – size of the FOLLOWING file
+      u64  nextSizeUncompressed
+Data blob: starts immediately after the last record.
+  file i offset = previous file's end (first file starts at 0)
+  file i size   = end_i − end_{i−1}
+  blob file     = [end of last regular record, totalBlobSize)
+  dataOffset + totalBlobSize == file length   (0xD194 + 74,089,733 = 74,143,385 here)
+```
+
+It helps to know that the `off`/`size` fields look shifted by one record at first glance: the
+`end` field of a record is the end of that file, while the two size fields describe the *next*
+file. Using `end` differences reproduces every file exactly. Extracting all 801 files yields
+74,089,733 bytes; the Kotlin parser's output is byte-identical to the Python reference (verified
+in this workspace). Required files are validated before replacing an installation:
+`index.html`, `data.json`, `scripts/main.js`, `scripts/c3runtime.js`.
+
+Note `data.json` is 28.7 MB (the whole Construct project: layouts, event sheets, media table) and
+`scripts/c3runtime.js` is 1.9 MB; that is why the first load takes several seconds in the loading
+screen.
+
+## web-shim: the desktop wrapper protocol in JavaScript
+
+### `wrapper.js` — transport and component registry
+
+Verified against `scripts/main.js` of the export:
+
+| Direction | Message |
+|---|---|
+| page → host | `{"type":"wrapper-init"}` |
+| host → page | `{"type":"wrapper-init-response","registeredComponentIds":[...]}` |
+| page → host | `{"type":"extension-message","componentId":ID,"messageId":MID,"params":[...],"asyncId":N}` |
+| host → page | `{"type":"extension-message","componentId":ID,"messageId":MID,"params":{...result...},"asyncId":N}` |
+
+`asyncId === -1` (or missing) is fire-and-forget: no response. The runtime resolves its pending
+`SendWrapperExtensionMessageAsync` promise with `msg.params`. The shim also answers
+`set-window-size`, `maximize-window`, `set-fullscreen` and `set-pointer-lock-enabled`, which the
+CEF wrapper handles; they are no-ops on Android. Responses are delivered asynchronously
+(`setTimeout(0)`) to match the native message pump.
+
+### `fs.js` — FileSystem plugin (`scirra-file-system`)
+
+The game uses the built-in `<documents>` picker tag with these paths (found in
+`scripts/c3runtime.js`):
+
+```
+IsleOfReveries/settings.json
+IsleOfReveries/SystemLoad.json
+IsleOfReveries/MultiplayerState.json
+IsleOfReveries/<Slot>_Manual.json
+IsleOfReveries/<Slot>_Auto.json
+```
+
+`fs.js` implements the plugin's wrapper messages:
+`init`, `read-file`, `write-file`, `create-folder`, `delete-file`, `list-content`,
+`copy-file`, `move-file`, `show-folder-picker`, `show-open-file-picker`,
+`show-save-file-picker`, `shell-open`, `run-file`. Pickers never open a system dialog on Android;
+the game only uses the built-in `<documents>` tag, so it resolves to the save root, and PC
+import/export is done from the launcher instead.
+
+Storage backends, first match wins:
+
+1. `window.AndroidHost` with `fsRead`, `fsWrite`, `fsCreateFolder`, `fsDelete`, `fsList`,
+   optionally `fsMove`/`fsCopy` (what the real app uses);
+2. IndexedDB (desktop browser / WebView without the bridge);
+3. localStorage; then an in-memory store.
+
+Binary data is base64; `list-content` returns newline-separated `fileNames`/`folderNames`
+(relative paths, folders included when recursive). Test seeding is supported through
+`window.__C3FS_SEED__` (used to load a real PC save in the browser harness).
+
+On Android the tag root is `filesDir/saves`, so the game's `IsleOfReveries/…` files end up in
+`files/saves/IsleOfReveries/` — the folder `SaveManager` imports to / exports from.
+
+### `steam.js` — Steamworks stub (`scirra-steam`)
+
+`init` returns `{isAvailable:false, ...}` and empty/minimal results for leaderboards. One-way
+messages (`run-callbacks` every tick, overlay polling while loading) are ignored. The game's
+event sheets never reference the Steamworks plugin, so nothing is lost by stubbing it. Steam
+achievements/Cloud are not available on Android.
+
+### `input.js` — virtual gamepad and keyboard
+
+Construct's gamepad DOM handler polls `navigator.getGamepads()` every 4 ms and forwards
+`input-update` messages; the runtime accepts a pad without a prior `gamepadconnected`. The shim
+overrides `navigator.getGamepads()` to return one virtual standard pad (17 buttons, 4 axes,
+`connected:true`). The game's saved control mapping (defaults; the player can rebind in-game,
+stored in `settings.json`):
+
+| Action | Gamepad button | Keyboard default |
+|---|---|---|
+| Move | left stick axes 0/1 (dead zone 25 %) | WASD by default; configurable in-game (`Keyboard_WASD` / arrows) |
+| A | 0 | E |
+| B | 1 | J |
+| X | 2 | K |
+| Y | 3 | L |
+| Fairy | 4 | Q |
+| Jump | 5 | Space |
+| Select | 8 | Tab |
+| Start (EQUIP menu) | 9 | Enter |
+
+`C3VirtualGamepad` exposes `setButton(index, pressed)`, `setAxis(i, v)`, `pressButton`,
+`reset()`, etc.; `C3VirtualKeyboard` can dispatch synthetic keydown/keyup events with
+`keyCode`/`which` defined. The touch overlay uses the gamepad path.
+
+### `android-bridge.js` — native → virtual gamepad
+
+The Android side cannot push events into the page cheaply, so the direction is reversed: the
+bridge polls `window.AndroidHost.inputState()` every `requestAnimationFrame` and mirrors it into
+`C3VirtualGamepad`. State format (JSON string):
+
+```json
+{"b": 512, "ax": 0.000, "ay": 0.000}
+```
+
+`b` is a bitmask of gamepad buttons: 0 A, 1 B, 2 X, 3 Y, 4 Fairy, 5 Jump, 6 L2, 7 R2,
+8 Select, 9 Start, 10 L3, 11 R3, 12 D-pad up, 13 down, 14 left, 15 right, 16 Home. Only changes
+are pushed to the virtual pad. The polling stops on `visibilitychange`/`blur` (pausing the app
+clears the native state too). The bridge stays idle when `AndroidHost` is absent, so desktop
+tests drive `C3VirtualGamepad` directly.
+
+## `AndroidHost` bridge contract
+
+`GameActivity` calls `webView.addJavascriptInterface(AndroidHost(this, inputState), "AndroidHost")`.
+All methods are synchronous and return JSON strings (except `inputState`, `version`):
+
+| Method | Returns |
+|---|---|
+| `fsRead(tag, path, binary)` | `{ok:true, content}` (base64 if binary) or `{ok:false, error}` |
+| `fsWrite(tag, path, data, binary, append)` | `{ok:true}` |
+| `fsCreateFolder(tag, path)` | `{ok:true}` |
+| `fsDelete(tag, path, recursive)` | `{ok:true}` |
+| `fsList(tag, path, recursive)` | `{ok:true, files:[...], folders:[...]}` |
+| `fsMove(tag, src, dest)`, `fsCopy(tag, src, dest)` | `{ok:true}` |
+| `inputState()` | `{"b":bitmask,"ax":x,"ay":y}` |
+| `version()`, `log(msg)`, `toast(msg)` | app version / logcat / toast |
+
+`tag` is accepted but all tags map to the same private save root. Paths are canonicalised and
+rejected if they escape `filesDir/saves` or contain `..`. The bridge never exposes the game folder
+or arbitrary device files.
+
+## Input pipeline on Android
+
+```
+TouchOverlayView (touch) ─┐
+                          ├─→ InputState ─→ snapshotJson ─→ AndroidHost.inputState()
+GameActivity key/motion ──┘       (touch + hardware merged)          │
+  (hardware controller)                                              ▼
+                                                android-bridge.js polls every rAF
+                                                                     │
+                                                                     ▼
+                                                C3VirtualGamepad (navigator.getGamepads)
+                                                                     │
+                                                                     ▼
+                                                Construct gamepad plugin → game actions
+```
+
+- **Touch layout** (`TouchLayout.kt`): positions are normalised `x,y ∈ [0,1]` of the screen centre
+  and `size` is the control diameter as a fraction of `min(width,height)`. Defaults: stick
+  `(0.15, 0.70, 0.30)`; A `(0.88, 0.80, 0.10)`, B `(0.945, 0.66, 0.10)`,
+  X `(0.80, 0.66, 0.10)`, Y `(0.875, 0.52, 0.10)`; FAIRY `(0.085, 0.16, 0.10)`,
+  JUMP `(0.915, 0.16, 0.10)`; SELECT `(0.41, 0.08, 0.08)`, START `(0.50, 0.08, 0.085)`.
+  Left-handed mode mirrors `x → 1−x` at display time; stored values stay right-handed.
+  Layout JSON: `{"v":1,"controls":[{"id","x","y","size"}]}`; saved layouts are merged with the
+  defaults by id so app updates can add new controls.
+- **Touch handling** (`TouchOverlayView.kt`): multi-touch; each pointer is bound to one control
+  (hit radius for buttons is `max(1.4·r, 30 dp)`, stick uses its base radius). Stick travel is
+  `0.62·r`, dead zone 0.16; axes are written as `[-1,1]`, y positive down. Buttons set/clear the
+  matching bit. All touches are consumed while the overlay is visible, so taps cannot reach the
+  game canvas by accident. Idle fade: after 2.6 s without touch the overlay draws at 35 % alpha;
+  the next touch snaps it back. Fade can be disabled in settings.
+- **Editor** (`TouchLayoutEditorActivity.kt`): same view in `editMode`; drag a control to move
+  (clamped to the screen), tap to select, `− Smaller / + Bigger` change size by 0.01 (0.05–0.6),
+  `Reset`, `Left-handed`, `Done`. The layout is saved in `onPause` as well.
+- **Physical controller** (`GameActivity.dispatchKeyEvent` / `dispatchGenericMotionEvent`):
+  `KEYCODE_BUTTON_A/B/X/Y` → 0–3, `L1/R1` → 4/5 (Fairy/Jump), `L2/R2` → 6/7,
+  `SELECT/START` → 8/9, `THUMBL/THUMBR` → 10/11, d-pad → 12–15 and it also drives the stick,
+  `MODE` → 16; analog `AXIS_X/AXIS_Y` (plus `AXIS_HAT_X/Y`) drive the stick. D-pad key events are
+  only intercepted when they come from a gamepad/joystick source, so a physical keyboard's arrow
+  keys still reach the WebView. The hardware state is kept separate in `InputState` and merged
+  with touch (buttons OR; touch stick wins while non-zero).
+- **Keyboard**: not intercepted; WebView's keyboard plugin handles the game's defaults (WASD,
+  Space, E, J, K, L, Q, Enter, Tab). Works with a Bluetooth keyboard.
+
+## Launcher and saves
+
+- `MainActivity` builds its UI in code (no XML layouts): a night-brown gradient, Pixelify Sans
+  headings, amber primary buttons, cards for saves and settings — the same shape as
+  CelesteAndroid's launcher. Welcome screen: guidance chips, **Select game files** (folder),
+  links for a single `assets.dat` or a `.zip`. Ready screen: icon from the imported game
+  (`www/icons/icon-256.png`, which ships in the user's copy) or the app icon, **PLAY**, **Your
+  saves** card, **Settings** card.
+- **Save import** (`SaveManager.importFromTree`): picks a folder tree (e.g. the PC's
+  `IsleOfReveries` copied to `Download/PC-saves`), finds `.json` files up to two folders deep, and
+  copies them to `files/saves/IsleOfReveries/` (overwriting same names, unsafe characters
+  replaced). **Save export** writes every file in the save folder to the picked tree root
+  (reusing an existing document with `"wt"` so names don't get `(1)` suffixes).
+- **Game files** dialog: re-import or remove the imported game files (saves are kept).
+- **Backup**: `res/xml/backup_rules.xml` excludes `game/` and `import/` from Android cloud backup
+  but keeps `saves/` and preferences — the same trade-off as CelesteAndroid.
+- **Uninstall** removes private storage (saves included); export first.
+
+## Security / legal
+
+- No game data is in the repo or APK. The importer only accepts a bundle that parses as `c3ab`
+  and contains the expected entry files; extraction rejects path traversal.
+- The game is served only to `127.0.0.1` behind a random per-session path token; the WebView has
+  file/content access disabled and mixed content blocked. Cleartext traffic is enabled only for
+  that loopback server (Android blocks cleartext by default).
+- The original game files are never modified; the shim lives in the app's assets and is injected
+  into `index.html` in memory.
+
+## Known limitations
+
+- The APK was built but not installed on a physical Android device in the authoring workspace (no
+  adb device, no KVM for an emulator). The Android-independent layers were verified end-to-end in
+  Chromium (see [TESTING.md](TESTING.md)); first-run device quirks should be visible in
+  `adb logcat -s IORLauncher IORGame IORHost IORWeb` (the WebView console is forwarded there).
+- Steam features are stubbed (achievements, overlay, Cloud, leaderboards). The game does not
+  require them. Multiplayer state is still saved to `MultiplayerState.json` (local file).
+- The game is 16:9; non-16:9 screens get letterbox bars. There is no crop/widescreen patch.
+- Some Android WebViews may not expose `Gamepad` or `OffscreenCanvas` WebGL in workers; the
+  runtime falls back to main-thread mode automatically, and the virtual gamepad injection does not
+  depend on native Gamepad support.
+- A physical controller that only emits unusual key codes may need remapping; touch and keyboard
+  remain available.
+- The launcher UI is hard-coded English, mirroring the reference project's launcher. The game's
+  own language setting is in `settings.json` and works as on the PC.

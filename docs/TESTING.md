@@ -1,0 +1,118 @@
+# Testing and verification
+
+This page records what was verified, how, and what was **not** verified.
+
+## Summary
+
+| Layer | How it was verified | Result |
+|---|---|---|
+| `assets.dat` format + extractor | Python reference and the Kotlin `C3ab.kt` run on a JVM against the real Steam file | 801 files, 74,089,733 bytes; Kotlin output byte-identical to Python (`diff -rq` clean) |
+| Loopback server + shim injection + AndroidHost bridge contract | Real `GameHttpServer.kt` compiled on a JVM, serving the unpacked export, WebView shim files and a mocked `AndroidHost` in Chromium via Playwright | 5 shim scripts return 200; `C3ShimFS.backend = "AndroidHost"`; bridge polling; Start→A navigation enters the new-game intro; `SystemLoad.json` written through the mock bridge (screenshot `.ref/ior-jvm/shots/`) |
+| Full runtime with the real game (desktop Chromium) | Unpacked export + `web-shim/` served locally; virtual gamepad and synthetic keyboard; real PC saves seeded | Title screen → save slots → LOAD → MANUAL → **loaded a 1,356,619-character PC save** → in-game world with HUD; left stick movement, Jump and Start (EQUIP) work; real `settings.json` write round-trip; new-game intro works without saves. Screenshots: `docs/media/`, logs/shots in `.ref/reveries-test/shots/` |
+| APK build | `./scripts/build.sh assembleDebug` (online and offline) + `aapt2` / `zipinfo` checks | `app/build/outputs/apk/debug/app-debug.apk` (~920 KB); package `org.isleofreveries.android`, versionName 1.0.0, minSdk 26, target/compile 35, label "Isle of Reveries"; manifest has the three activities; APK assets contain `wrapper.js`, `fs.js`, `steam.js`, `input.js`, `android-bridge.js` |
+| On-device UI (launcher, touch overlay, editor, import via SAF, on-device WebView) | **Not run** — no Android device was connected and /dev/kvm is unavailable, so no emulator either | Needs a first run on a real phone/Odin; see "Not tested" below |
+
+## 1. Bundle parser
+
+Reference (desktop):
+
+```bash
+python3 isle-of-reveries-android/scripts/extract-assets.py \
+  "$HOME/.local/share/Steam/steamapps/common/Isle of Reveries/www/assets.dat" /tmp/check-www
+# Extracted 801 files (70.7 MB) to /tmp/check-www
+```
+
+Kotlin `C3ab.kt` was compiled for the JVM with the Kotlin 2.0.21 compiler from the Gradle cache and
+run against the same file:
+
+```
+extracted=801 bytes=74089733 lastPct=1000
+diff -rq .ref/ior-jvm/extracted .ref/reveries-www   # no differences
+```
+
+## 2. Kotlin loopback server + shim + mock AndroidHost in Chromium
+
+The pure-JVM classes `C3ab.kt` and `GameHttpServer.kt` were compiled outside Android and started
+against `.ref/reveries-www` with the repository's `web-shim/` folder as the asset provider
+(`Harness.kt` in `.ref/ior-jvm/`). `test_server.py` injects a JS mock of `AndroidHost` that
+implements the same JSON contract as the Kotlin bridge (in-memory files, `inputState`) and drives
+input by setting the mock state, which exercises `android-bridge.js` → `C3VirtualGamepad` → the
+game's gamepad plugin exactly like the native overlay does.
+
+Observed:
+
+- injected script tags: `__ior/wrapper.js`, `__ior/fs.js`, `__ior/steam.js`, `__ior/input.js`,
+  `__ior/android-bridge.js` — all served with 200 (then `scripts/modernjscheck.js`,
+  `scripts/supportcheck.js`, `scripts/main.js`);
+- `window.__C3_SHIM_PRESENT__ === true`, `window.C3ShimFS.backend === "AndroidHost"`,
+  `window.C3AndroidBridge.running === true`;
+- `navigator.getGamepads()` exposes the virtual pad (`Virtual Gamepad (Isle of Reveries)`);
+- pressing Start (bit 9) then A (bit 0) via `AndroidHost.inputState()` moved the game from the
+  loading/title flow into the new-game intro dialogue (screenshots in `.ref/ior-jvm/shots/`);
+- the game wrote `IsleOfReveries/SystemLoad.json` through `AndroidHost.fsWrite`;
+- only expected noise: 404 for `icons/icon-512.png` (not present in the bundle) and the game's
+  JSON parse error while reading the empty `SystemLoad.json` (same on a fresh PC install).
+
+## 3. Full game verification in Chromium (runtime research)
+
+Done by the runtime subagent with the unpacked export served by a Python server, `web-shim/`
+injected, and **real PC saves** copied from `~/Documents/IsleOfReveries` into the test seed
+(never written back to the PC folder):
+
+- Title screen after ~14–16 s under SwiftShader (software WebGL); ~3 s from LOAD to world.
+- Virtual gamepad: Start opens the slot/file selection; A selects; left stick moves the character;
+  Jump jumps; Start opens the EQUIP inventory.
+- **Real save load**: reads `IsleOfReveries/Slot1_Demo18_Manual.json` (1,356,619 characters,
+  `isOk:true`) and loads the world with the player's items/HUD; subsequent `settings.json`
+  writes return `isOk:true`.
+- Fresh run without saves: `read SystemLoad` → `isOk:false` → writes empty file; no settings
+  read; reaches title and a new game can be started (long intro dialogue).
+- Synthetic keyboard works too (Enter/E) but needs `which`/`keyCode` defined on the event.
+- Menu timing: inputs are ignored during fade/loading; wait 1–2 s after the title appears and
+  2–4 s between Start and A when scripting tests.
+
+Screenshots used in the README are from this run (`docs/media/title.png`, `slots.png`,
+`gameplay.png`, `pause.png`). The test scripts, 128 screenshots and logs are in
+`.ref/reveries-test/` in the authoring workspace (not part of this repository). Protocol details:
+[docs/runtime-notes.md](runtime-notes.md).
+
+## 4. APK build
+
+```bash
+cd isle-of-reveries-android
+./scripts/build.sh assembleDebug            # BUILD SUCCESSFUL, APK: app/build/outputs/apk/debug/app-debug.apk
+./scripts/build.sh clean assembleDebug --offline  # BUILD SUCCESSFUL from cache (~21 s)
+aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk
+# package: name='org.isleofreveries.android' versionCode='1' versionName='1.0.0'
+# minSdkVersion:'26' targetSdkVersion:'35' application-label:'Isle of Reveries'
+# launchable-activity: org.isleofreveries.android.MainActivity
+```
+
+APK contents checked with `unzip -l`: `assets/wrapper.js`, `assets/fs.js`, `assets/steam.js`,
+`assets/input.js`, `assets/android-bridge.js`, `res/font/pixelify.ttf`,
+`res/xml/backup_rules.xml`. No game files are included.
+
+## Not tested / known gaps
+
+- **On-device Android UI**: launcher layout/insets, SAF folder/document pickers, import progress,
+  the `WebView` loading the loopback server, touch overlay gestures, layout editor, hardware
+  controller forwarding, immersive mode and the back dialog have only been compiled and reviewed,
+  not exercised on a device or emulator in this workspace. Run
+  `adb logcat -s IORLauncher IORGame IORHost IORWeb` on first launch; the WebView console is
+  forwarded there, and debug builds support `chrome://inspect`.
+- **Big in-game save write**: the browser harness observed `settings.json` and
+  `SystemLoad.json` writes and a 1.35 MB save **read**, but did not trigger the game's own
+  `<Slot>_Manual.json` / `_Auto.json` **write** (it happens at a save point). The write path is
+  the same `fsWrite` used for `settings.json`, and `AndroidHost` writes atomically via
+  `File.writeText`, so it should work; check the save folder after playing.
+- **Audio output** in WebView (first-touch unlock, latency) was not listened to.
+- **Real GPU performance / thermals** were not measured (desktop test used SwiftShader).
+- **Physical controller index**: the virtual pad is index 0 and overrides
+  `navigator.getGamepads()`; hardware controllers are instead merged on the Android side into
+  `InputState`, so the game's `GamepadIndex_1` setting should stay 0 (default).
+- **Multiplayer** (`wss://multiplayer.construct.net`) was not tested; it may need network access.
+- `list-content`, `create-folder`, `delete-file`, `copy-file`, `move-file`, binary files and
+  picker wrapper messages were implemented in the shim/bridge but the game did not call them in the
+  tested flows.
+- `SELECT` and `Esc`/menu navigation were not fully mapped (Start = EQUIP inventory; Select's
+  panel is unconfirmed).

@@ -328,7 +328,7 @@ isle-of-reveries-android/
 │   ├── build.sh / env.sh     workspace toolchain wrapper
 │   └── extract-assets.py     desktop reference unpacker (dev/test only)
 ├── docs/                     architecture, building, testing, runtime notes, screenshots
-├── .github/workflows/        CI: build debug APK
+├── .github/workflows/        CI (manual): build debug APK
 ├── LICENSE                   MIT (our code)
 └── THIRD_PARTY_NOTICES.md
 ```

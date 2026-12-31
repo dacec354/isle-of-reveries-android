@@ -129,7 +129,8 @@ release — the app imports them from the user's own copy at runtime by design.
 `.github/workflows/build-apk.yml` builds the debug APK on GitHub Actions: JDK 17
 (`actions/setup-java@v4`), `android-actions/setup-android@v3` with
 `platforms;android-35 build-tools;35.0.0 platform-tools`, then `./gradlew assembleDebug` and
-uploads the APK artifact. No secrets are needed.
+uploads the APK artifact. No secrets are needed. It is **manual only** (`workflow_dispatch`):
+run it from **Actions → build-apk → Run workflow**; pushes and pull requests do not trigger it.
 
 ## Desktop development and testing
 

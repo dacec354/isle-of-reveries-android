@@ -75,7 +75,8 @@ and the build offline-friendly.
    `files/game/www.new`, then replaces `files/game/www` and deletes the temporary files. The old
    install is only replaced after a complete, validated extraction. Progress is reported 0–100 %.
    If **Start directly** is enabled and the game is installed, the launcher starts the game and
-   finishes immediately.
+   finishes immediately. It also publishes the long-press dynamic shortcut **Settings**; see
+   [Launcher shortcuts, game category and language](#launcher-shortcuts-game-category-and-language).
 2. **PLAY** starts **GameActivity** (landscape, immersive, keep screen on).
 3. `GameActivity` starts **`GameHttpServer`** on `127.0.0.1` (prefers port 39361 so
    localStorage/IndexedDB keep the same origin; falls back to an ephemeral port). The URL is
@@ -315,7 +316,9 @@ GameActivity key/motion ──┘       (touch + hardware merged)          │
   (hit radius for buttons is `max(1.4·r, 30 dp)`, stick uses its base radius). Stick travel is
   `0.62·r`, dead zone 0.16; axes are written as `[-1,1]`, y positive down. Buttons set/clear the
   matching bit. All touches are consumed while the overlay is visible, so taps cannot reach the
-  game canvas by accident. Idle fade: after 2.6 s without touch the overlay draws at 35 % alpha;
+  game canvas by accident. `updateStick()` calls `invalidate()` so the drawn knob follows every
+  `ACTION_MOVE` (it used to stay at the `ACTION_DOWN` position even though the game received the
+  axis values correctly). Idle fade: after 2.6 s without touch the overlay draws at 60 % alpha;
   the next touch snaps it back. Fade can be disabled in settings.
 - **Editor** (`TouchLayoutEditorActivity.kt`): same view in `editMode`; drag a control to move
   (clamped to the screen), tap to select, `− Smaller / + Bigger` change size by 0.01 (0.05–0.6),
@@ -347,6 +350,32 @@ GameActivity key/motion ──┘       (touch + hardware merged)          │
 - **Backup**: `res/xml/backup_rules.xml` excludes `game/` and `import/` from Android cloud backup
   but keeps `saves/` and preferences — the same trade-off as CelesteAndroid.
 - **Uninstall** removes private storage (saves included); export first.
+
+## Launcher shortcuts, game category and language
+
+- **Game classification:** `AndroidManifest.xml` declares `android:isGame="true"` and
+  `android:appCategory="game"` on `<application>` (matching CelesteAndroid), so Android launchers
+  list the app as a game. `MainActivity` uses `launchMode="singleTop"` so shortcut intents reach
+  `onNewIntent` instead of stacking launchers.
+- **Long-press shortcut:** `MainActivity.publishShortcuts()` registers one dynamic shortcut via
+  `ShortcutManager.setDynamicShortcuts`: `settings` (short “Settings”, long “Launcher settings”);
+  its label comes from string resources, so it follows the system language. (There is no separate
+  “Play” shortcut: tapping the icon opens the launcher, whose **PLAY** button starts the game; an
+  earlier build had one and it was removed at the user's request.) The intent targets
+  `MainActivity` with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TOP` and the action
+  `org.isleofreveries.android.SETTINGS`; it opens the launcher even when **Start directly** is on
+  and scrolls to the settings card (`pendingSettings` bypasses direct start in
+  `onCreate`/`onResume`; `onNewIntent` handles the shortcut when the launcher is already open).
+- **Language:** all app UI strings live in `res/values/strings.xml` (English default) and
+  `res/values-zh/strings.xml` (Simplified Chinese). Android picks `values-zh` for a Chinese system
+  locale (or per-app language) and falls back to English otherwise; there is no in-app language
+  picker. Covered: `MainActivity` (pick screen, ready screen, settings, dialogs, toasts, progress,
+  import errors), `GameActivity` (loading, exit dialog, fatal errors),
+  `TouchLayoutEditorActivity`, `GameInstaller` / `SaveManager` progress and error text, and the
+  shortcut labels. `C3ab` is a plain parser without a `Context`, so its few English exceptions are
+  translated in `MainActivity.localizeError()` when the locale is Chinese. `Ui.label()` falls back
+  from Pixelify Sans (Latin glyphs only) to the system `sans-serif` font when the text contains CJK
+  characters, so the English wordmark keeps the pixel font while Chinese controls render cleanly.
 
 ## Community Simplified Chinese patch (optional)
 
@@ -394,12 +423,14 @@ any repacked `c3ab` bundle containing the required runtime files is accepted.
 - Steam features are stubbed (achievements, overlay, Cloud, leaderboards). The game does not
   require them. Multiplayer state is still saved to `MultiplayerState.json` (local file).
 - The game is 16:9; non-16:9 screens get letterbox bars. There is no crop/widescreen patch.
-- The touch overlay's idle fade makes the controls faint after ~2.6 s; they come back on touch
+- The touch overlay's idle fade dims the controls to ~60 % after ~2.6 s; they come back on touch
   (can be disabled in settings).
 - Some Android WebViews may not expose `Gamepad` or `OffscreenCanvas` WebGL in workers; the
   runtime falls back to main-thread mode automatically, and the virtual gamepad injection does not
   depend on native Gamepad support.
 - A physical controller that only emits unusual key codes may need remapping; touch and keyboard
   remain available.
-- The launcher UI is hard-coded English, mirroring the reference project's launcher. The game's
-  own language setting is in `settings.json` and works as on the PC.
+- `MainActivity` is the only launcher screen; the app UI has no language picker — it follows the
+  device language (Chinese → `values-zh`, everything else → English). The game's own language
+  setting is in `settings.json` and works as on the PC; for Chinese game text import the patched
+  bundle described above.

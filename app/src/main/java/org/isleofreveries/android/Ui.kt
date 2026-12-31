@@ -46,12 +46,21 @@ object Ui {
     fun gradient(colors: IntArray): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors)
 
+    /**
+     * Pixelify Sans only covers Latin glyphs, so Chinese UI strings fall back to the system
+     * sans-serif font (bold as requested) instead of rendering as tofu boxes.
+     */
+    private fun hasCjk(text: String): Boolean = text.any { ch ->
+        val c = ch.code
+        c in 0x2E80..0x9FFF || c in 0xF900..0xFAFF || c in 0xFF00..0xFFEF
+    }
+
     fun label(ctx: Context, text: String, sizeSp: Float, color: Int, bold: Boolean = false, pixel: Boolean = true, letterSpacing: Float = 0f): TextView =
         TextView(ctx).apply {
             this.text = text
             setTextColor(color)
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sizeSp)
-            typeface = if (pixel) pixel(ctx, bold) else Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+            typeface = if (pixel && !hasCjk(text)) pixel(ctx, bold) else Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
             this.letterSpacing = letterSpacing
             includeFontPadding = false
         }

@@ -67,7 +67,9 @@ class TouchOverlayView(context: Context) : View(context) {
 
     private val fadeRunnable = object : Runnable {
         override fun run() {
-            val target = if (fadeWhenIdle && !editMode && SystemClock.uptimeMillis() - lastTouchAt > 2600L) 0.35f else 1f
+            // Idle fade keeps the controls readable on bright game scenes: 60 % instead of
+            // almost invisible (a 0.35 alpha was too subtle on the Odin).
+            val target = if (fadeWhenIdle && !editMode && SystemClock.uptimeMillis() - lastTouchAt > 2600L) 0.6f else 1f
             if (lastAlphaTarget != target) {
                 lastAlphaTarget = target
             }
@@ -235,6 +237,9 @@ class TouchOverlayView(context: Context) : View(context) {
         val dead = 0.16f
         if (hypot(norm, normY) < dead) state.setStick(0f, 0f)
         else state.setStick(norm, normY)
+        // ACTION_MOVE only reaches here; without invalidate() the knob stayed at the position of
+        // the initial ACTION_DOWN until some other redraw (the game input itself was fine).
+        invalidate()
     }
 
     private fun handleEditTouch(event: MotionEvent): Boolean {
@@ -301,12 +306,12 @@ class TouchOverlayView(context: Context) : View(context) {
         val cream = Color.rgb(247, 235, 211)
         val amber = Color.rgb(224, 168, 79)
 
-        fillPaint.color = withAlpha(cream, 0.10f)
+        fillPaint.color = withAlpha(cream, 0.14f)
         canvas.drawCircle(cx, cy, r, fillPaint)
-        strokePaint.color = withAlpha(cream, 0.42f)
+        strokePaint.color = withAlpha(cream, 0.62f)
         canvas.drawCircle(cx, cy, r, strokePaint)
         // Inner ring to suggest travel.
-        strokePaint.color = withAlpha(cream, 0.16f)
+        strokePaint.color = withAlpha(cream, 0.24f)
         canvas.drawCircle(cx, cy, r * 0.62f, strokePaint)
 
         val kx = if (stickActive) stickKnobX else cx
@@ -333,8 +338,8 @@ class TouchOverlayView(context: Context) : View(context) {
         val amber = Color.rgb(224, 168, 79)
         val pressed = inputState?.isPressed(c.button) == true
 
-        var fillAlpha = 0.13f
-        var strokeAlpha = 0.45f
+        var fillAlpha = 0.16f
+        var strokeAlpha = 0.62f
         var strokeColor = cream
         if (pressed) {
             fillAlpha = 0.42f

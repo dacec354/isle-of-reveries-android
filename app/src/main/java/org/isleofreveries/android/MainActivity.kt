@@ -3,10 +3,13 @@ package org.isleofreveries.android
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +39,10 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_SKIP_DIRECT = "skip_direct"
+
+        /** Long-press shortcut action (dynamic shortcut published in onCreate). */
+        const val ACTION_SETTINGS = "org.isleofreveries.android.SETTINGS"
+
         private const val REQ_PICK_GAME_FOLDER = 1001
         private const val REQ_PICK_ASSETS_FILE = 1002
         private const val REQ_PICK_ZIP = 1003
@@ -62,10 +69,14 @@ class MainActivity : Activity() {
     private var swLeft: Switch? = null
     private var updatingSwitches = false
     private var busy = false
+    private var settingsCard: View? = null
+    private var pendingSettings = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        publishShortcuts()
+        if (intent?.action == ACTION_SETTINGS) pendingSettings = true
 
         root = FrameLayout(this)
         root.background = Ui.gradient(intArrayOf(Ui.NIGHT, Color.parseColor("#201811"), Ui.NIGHT))
@@ -88,9 +99,66 @@ class MainActivity : Activity() {
         applyEdgeInsets()
         refreshUi()
 
-        if (prefs.startDirect && prefs.gameInstalled && !intent.getBooleanExtra(EXTRA_SKIP_DIRECT, false)) {
+        // Direct start skips the launcher unless we were opened from the "Settings" shortcut.
+        if (!pendingSettings && prefs.startDirect && prefs.gameInstalled && !intent.getBooleanExtra(EXTRA_SKIP_DIRECT, false)) {
             startGame()
             finish()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent?.action == ACTION_SETTINGS && prefs.gameInstalled) {
+            refreshUi()
+            scrollToSettings()
+        }
+    }
+
+    /** Long-press shortcuts on the launcher icon: Play and Settings, like CelesteAndroid. */
+    private fun publishShortcuts() {
+        try {
+            val manager = getSystemService(ShortcutManager::class.java) ?: return
+            val icon: Icon? = try {
+                Icon.createWithResource(this, R.mipmap.ic_launcher)
+            } catch (_: Exception) {
+                null
+            }
+            fun intent(action: String): Intent = Intent(this, MainActivity::class.java)
+                .setAction(action)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            fun shortcut(id: String, short: String, long: String, action: String): ShortcutInfo {
+                val builder = ShortcutInfo.Builder(this, id)
+                    .setShortLabel(short)
+                    .setLongLabel(long)
+                    .setIntent(intent(action))
+                if (icon != null) builder.setIcon(icon)
+                return builder.build()
+            }
+            // Only "Settings": tapping the icon already opens the launcher, so a separate
+            // "Play" shortcut is redundant (the user asked to drop it).
+            manager.setDynamicShortcuts(listOf(
+                shortcut("settings", getString(R.string.shortcut_settings_short), getString(R.string.shortcut_settings_long), ACTION_SETTINGS),
+            ))
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not publish launcher shortcuts", e)
+        }
+    }
+
+    /** Scrolls the ready screen to the Settings card (used by the "Settings" shortcut). */
+    private fun scrollToSettings() {
+        val card = settingsCard ?: return
+        readyScreen.post {
+            if (readyScreen.visibility == View.VISIBLE && card.height > 0) {
+                readyScreen.smoothScrollTo(0, (card.top - Ui.dp(this, 10f)).coerceAtLeast(0))
+            } else {
+                // Layout might not be done yet; retry once on the next frame.
+                readyScreen.post {
+                    if (readyScreen.visibility == View.VISIBLE) {
+                        readyScreen.smoothScrollTo(0, (card.top - Ui.dp(this, 10f)).coerceAtLeast(0))
+                    }
+                }
+            }
         }
     }
 
@@ -139,19 +207,19 @@ class MainActivity : Activity() {
         }
         col.addView(icon, Ui.lp(Ui.dp(this, 68f), Ui.dp(this, 68f)))
 
-        val title = Ui.label(this, "Welcome to Isle of Reveries", 25f, Ui.INK, bold = true, letterSpacing = 0.05f).apply { gravity = Gravity.CENTER }
+        val title = Ui.label(this, getString(R.string.welcome_title), 25f, Ui.INK, bold = true, letterSpacing = 0.05f).apply { gravity = Gravity.CENTER }
         col.addView(title, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 12f)))
 
-        val text = Ui.label(this, "Select your copy of the game.\nIt must be the PC (Steam) version.", 13f, Ui.MUTED, pixel = false).apply {
+        val text = Ui.label(this, getString(R.string.welcome_subtitle), 13f, Ui.MUTED, pixel = false).apply {
             gravity = Gravity.CENTER
             setLineSpacing(Ui.dp(this@MainActivity, 3f).toFloat(), 1f)
         }
         col.addView(text, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 6f)))
 
-        col.addView(StepChip("Steam → Isle of Reveries → Manage → Browse local files"), Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 12f)))
-        col.addView(StepChip("Copy the game folder (or just its www/assets.dat) to your phone"), Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 6f)))
+        col.addView(StepChip(getString(R.string.step_steam)), Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 12f)))
+        col.addView(StepChip(getString(R.string.step_copy)), Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 6f)))
 
-        val select = Ui.button(this, "Select game files", Ui.AMBER, Ui.ON_AMBER, sizeSp = 15f, radiusDp = 10f, letterSpacing = 0.06f) { pickGameFolder() }
+        val select = Ui.button(this, getString(R.string.select_game_files), Ui.AMBER, Ui.ON_AMBER, sizeSp = 15f, radiusDp = 10f, letterSpacing = 0.06f) { pickGameFolder() }
         col.addView(select, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 46f), top = Ui.dp(this, 16f), left = Ui.dp(this, 8f), right = Ui.dp(this, 8f)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
         })
@@ -160,8 +228,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        links.addView(Link("or pick www/assets.dat") { pickAssetsFile() })
-        links.addView(Link("or import a .zip") { pickZip() }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 20f)))
+        links.addView(Link(getString(R.string.or_pick_assets)) { pickAssetsFile() })
+        links.addView(Link(getString(R.string.or_import_zip)) { pickZip() }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 20f)))
         col.addView(links, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 10f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
 
         pickStatus = Ui.label(this, "", 12f, Ui.DANGER, pixel = false).apply {
@@ -170,7 +238,7 @@ class MainActivity : Activity() {
         }
         col.addView(pickStatus, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 2f)))
 
-        val note = Ui.label(this, "No game files are included. The app imports them from your own copy.", 10f, Ui.FAINT, pixel = false).apply { gravity = Gravity.CENTER }
+        val note = Ui.label(this, getString(R.string.no_game_files_note), 10f, Ui.FAINT, pixel = false).apply { gravity = Gravity.CENTER }
         col.addView(note, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 18f)))
 
         pickScreen = scroll(col)
@@ -217,11 +285,11 @@ class MainActivity : Activity() {
         // Explicit WRAP params: the default LayoutParams of a child in a vertical LinearLayout is
         // MATCH_PARENT, which made the title wrap at the subtitle's width and clip to "ISLE".
         titles.addView(title, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        titles.addView(Ui.label(this, "Ready to play", 12f, Ui.AMBER_LIGHT, bold = true, letterSpacing = 0.08f), Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 4f)))
+        titles.addView(Ui.label(this, getString(R.string.ready_subtitle), 12f, Ui.AMBER_LIGHT, bold = true, letterSpacing = 0.08f), Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 4f)))
         hero.addView(titles, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.addView(hero, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
 
-        val play = Ui.button(this, "PLAY", Ui.AMBER, Ui.ON_AMBER, sizeSp = 21f, radiusDp = 12f, letterSpacing = 0.18f) { startGame() }
+        val play = Ui.button(this, getString(R.string.play), Ui.AMBER, Ui.ON_AMBER, sizeSp = 21f, radiusDp = 12f, letterSpacing = 0.18f) { startGame() }
         col.addView(play, Ui.lp(Ui.dp(this, 250f), Ui.dp(this, 58f), top = Ui.dp(this, 14f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
 
         // Saves card
@@ -230,7 +298,7 @@ class MainActivity : Activity() {
             setPadding(Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 12f), Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 12f))
             background = Ui.rounded(this@MainActivity, Color.argb(70, 42, 33, 25), 12f, Ui.LINE, 1f)
         }
-        savesCard.addView(Ui.label(this, "Your saves", 13f, Ui.INK, bold = true, letterSpacing = 0.05f))
+        savesCard.addView(Ui.label(this, getString(R.string.your_saves), 13f, Ui.INK, bold = true, letterSpacing = 0.05f))
         savesSummary = Ui.label(this, "", 12f, Ui.AMBER_LIGHT, bold = true)
         savesCard.addView(savesSummary, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 5f)))
         savesNames = Ui.label(this, "", 10f, Ui.MUTED, pixel = false).apply { setLineSpacing(Ui.dp(this@MainActivity, 2f).toFloat(), 1f) }
@@ -239,10 +307,10 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, Ui.dp(this@MainActivity, 10f), 0, 0)
         }
-        saveButtons.addView(Ui.ghostButton(this, "Import PC saves") { pickSaveFolder() })
-        saveButtons.addView(Ui.ghostButton(this, "Export saves") { confirmExportSaves() }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 8f)))
+        saveButtons.addView(Ui.ghostButton(this, getString(R.string.import_pc_saves)) { pickSaveFolder() })
+        saveButtons.addView(Ui.ghostButton(this, getString(R.string.export_saves)) { confirmExportSaves() }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 8f)))
         savesCard.addView(saveButtons)
-        savesCard.addView(Ui.label(this, "Saves live in private storage. Import from your PC's Documents/IsleOfReveries, and export to a folder you can copy back — just like CelesteAndroid.", 10f, Ui.FAINT, pixel = false).apply {
+        savesCard.addView(Ui.label(this, getString(R.string.saves_note), 10f, Ui.FAINT, pixel = false).apply {
             setLineSpacing(Ui.dp(this@MainActivity, 2f).toFloat(), 1f)
             setPadding(0, Ui.dp(this@MainActivity, 8f), 0, 0)
         })
@@ -254,23 +322,24 @@ class MainActivity : Activity() {
             setPadding(Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 12f), Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 12f))
             background = Ui.rounded(this@MainActivity, Color.argb(70, 42, 33, 25), 12f, Ui.LINE, 1f)
         }
-        settingsCard.addView(Ui.label(this, "Settings", 13f, Ui.INK, bold = true, letterSpacing = 0.05f))
-        swStartDirect = addSwitchRow(settingsCard, "Start directly", "Skip this launcher and open the game") { prefs.startDirect = it }
-        swTouch = addSwitchRow(settingsCard, "On-screen controls", "Show the touch gamepad over the game") { prefs.touchControls = it }
-        swFade = addSwitchRow(settingsCard, "Fade controls while idle", "Make the touch gamepad translucent when you are not touching it") { prefs.touchFade = it }
-        swLeft = addSwitchRow(settingsCard, "Left-handed controls", "Mirror the touch gamepad layout horizontally") { prefs.leftHanded = it }
+        this.settingsCard = settingsCard
+        settingsCard.addView(Ui.label(this, getString(R.string.settings), 13f, Ui.INK, bold = true, letterSpacing = 0.05f))
+        swStartDirect = addSwitchRow(settingsCard, getString(R.string.start_direct_title), getString(R.string.start_direct_desc)) { prefs.startDirect = it }
+        swTouch = addSwitchRow(settingsCard, getString(R.string.touch_controls_title), getString(R.string.touch_controls_desc)) { prefs.touchControls = it }
+        swFade = addSwitchRow(settingsCard, getString(R.string.fade_controls_title), getString(R.string.fade_controls_desc)) { prefs.touchFade = it }
+        swLeft = addSwitchRow(settingsCard, getString(R.string.left_handed_title), getString(R.string.left_handed_desc)) { prefs.leftHanded = it }
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, Ui.dp(this@MainActivity, 10f), 0, 0)
         }
-        actions.addView(Ui.ghostButton(this, "Edit control layout") {
+        actions.addView(Ui.ghostButton(this, getString(R.string.edit_layout)) {
             startActivity(Intent(this@MainActivity, TouchLayoutEditorActivity::class.java))
         })
-        actions.addView(Ui.ghostButton(this, "Game files") { showGameFilesDialog() }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 8f)))
+        actions.addView(Ui.ghostButton(this, getString(R.string.game_files)) { showGameFilesDialog() }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 8f)))
         settingsCard.addView(actions)
         col.addView(settingsCard, Ui.lp(Ui.dp(this, 520f), ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 12f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
 
-        col.addView(Ui.label(this, "No game files are included · Isle of Reveries © its authors", 10f, Ui.FAINT, pixel = false), Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 14f)))
+        col.addView(Ui.label(this, getString(R.string.footer_note), 10f, Ui.FAINT, pixel = false), Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 14f)))
 
         readyScreen = scroll(col)
         return readyScreen
@@ -335,12 +404,14 @@ class MainActivity : Activity() {
 
         val saves = SaveManager.list(this)
         if (saves.isEmpty()) {
-            savesSummary.text = "No saves yet"
-            savesNames.text = "Saves will appear here once the game writes them."
+            savesSummary.text = getString(R.string.no_saves)
+            savesNames.text = getString(R.string.no_saves_hint)
         } else {
-            savesSummary.text = String.format(Locale.US, "%d save%s · %s", saves.size, if (saves.size == 1) "" else "s", formatBytes(saves.sumOf { it.size }))
+            savesSummary.text = resources.getQuantityString(
+                R.plurals.saves_count, saves.size, saves.size, formatBytes(saves.sumOf { it.size })
+            )
             val shown = saves.take(4).joinToString(", ") { it.name }
-            savesNames.text = if (saves.size > 4) "$shown + ${saves.size - 4} more" else shown
+            savesNames.text = if (saves.size > 4) getString(R.string.saves_more, shown, saves.size - 4) else shown
         }
 
         updatingSwitches = true
@@ -361,6 +432,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::prefs.isInitialized) refreshUi()
+        if (pendingSettings) {
+            pendingSettings = false
+            if (prefs.gameInstalled) scrollToSettings()
+        }
     }
 
     // ---------------------------------------------------------------- actions
@@ -379,7 +454,7 @@ class MainActivity : Activity() {
         progressBox.visibility = if (value) View.VISIBLE else View.GONE
         if (value) {
             progressBar.progress = 0
-            progressText.text = "Preparing…"
+            progressText.text = getString(R.string.preparing)
         }
     }
 
@@ -391,7 +466,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(intent, REQ_PICK_GAME_FOLDER)
         } catch (e: Exception) {
-            pickStatus.text = "No file manager available to pick a folder."
+            pickStatus.text = getString(R.string.no_file_manager_folder)
         }
     }
 
@@ -405,7 +480,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(intent, REQ_PICK_ASSETS_FILE)
         } catch (e: Exception) {
-            pickStatus.text = "No file manager available to pick a file."
+            pickStatus.text = getString(R.string.no_file_manager_file)
         }
     }
 
@@ -419,7 +494,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(intent, REQ_PICK_ZIP)
         } catch (e: Exception) {
-            pickStatus.text = "No file manager available to pick a file."
+            pickStatus.text = getString(R.string.no_file_manager_file)
         }
     }
 
@@ -430,50 +505,50 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(intent, REQ_PICK_SAVE_FOLDER)
         } catch (e: Exception) {
-            toast("No file manager available to pick a folder.")
+            toast(getString(R.string.no_file_manager_folder))
         }
     }
 
     private fun confirmExportSaves() {
         if (busy) return
         if (SaveManager.list(this).isEmpty()) {
-            AlertDialog.Builder(this).setTitle("Export saves").setMessage("There are no saves to export yet. Play the game and save first.").setPositiveButton("OK", null).show()
+            AlertDialog.Builder(this).setTitle(R.string.export_saves_title).setMessage(R.string.export_no_saves).setPositiveButton(R.string.ok, null).show()
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Export saves")
-            .setMessage("Pick a folder (for example Download/IsleOfReveries). The app writes the save files there; copy them into Documents/IsleOfReveries on your PC to continue playing there.")
-            .setPositiveButton("Choose folder") { _, _ ->
+            .setTitle(R.string.export_saves_title)
+            .setMessage(R.string.export_choose_folder_msg)
+            .setPositiveButton(R.string.choose_folder) { _, _ ->
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 try {
                     startActivityForResult(intent, REQ_EXPORT_SAVES)
                 } catch (e: Exception) {
-                    toast("No file manager available to pick a folder.")
+                    toast(getString(R.string.no_file_manager_folder))
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
     private fun showGameFilesDialog() {
-        val options = arrayOf("Re-import game files", "Remove game files")
+        val options = arrayOf(getString(R.string.reimport_game_files), getString(R.string.remove_game_files))
         AlertDialog.Builder(this)
-            .setTitle("Game files")
+            .setTitle(R.string.game_files)
             .setItems(options) { _, which ->
                 if (which == 0) {
                     pickGameFolder()
                 } else {
                     AlertDialog.Builder(this)
-                        .setTitle("Remove game files")
-                        .setMessage("This deletes the imported game files (about 74 MB). Your saves are kept. You can import them again at any time from your own copy of the game.")
-                        .setPositiveButton("Remove") { _, _ ->
+                        .setTitle(R.string.remove_game_files)
+                        .setMessage(R.string.remove_game_files_msg)
+                        .setPositiveButton(R.string.remove) { _, _ ->
                             GameInstaller.uninstall(this)
                             prefs.gameInstalled = false
                             refreshUi()
-                            toast("Game files removed")
+                            toast(getString(R.string.game_files_removed))
                         }
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton(R.string.cancel, null)
                         .show()
                 }
             }
@@ -501,19 +576,27 @@ class MainActivity : Activity() {
                     contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 } catch (_: Exception) {
                 }
-                runBackground("Importing saves") {
+                runBackground(getString(R.string.importing_saves)) {
                     val n = SaveManager.importFromTree(this, uri)
                     runOnUiThread {
                         refreshReady()
-                        AlertDialog.Builder(this).setTitle("Saves imported").setMessage("Copied $n save file${if (n == 1) "" else "s"} into the game's save folder.").setPositiveButton("OK", null).show()
+                        AlertDialog.Builder(this)
+                            .setTitle(R.string.saves_imported_title)
+                            .setMessage(resources.getQuantityString(R.plurals.saves_imported_msg, n, n))
+                            .setPositiveButton(R.string.ok, null)
+                            .show()
                     }
                 }
             }
             REQ_EXPORT_SAVES -> {
-                runBackground("Exporting saves") {
+                runBackground(getString(R.string.exporting_saves)) {
                     val n = SaveManager.exportToTree(this, uri)
                     runOnUiThread {
-                        AlertDialog.Builder(this).setTitle("Saves exported").setMessage("Wrote $n file${if (n == 1) "" else "s"} to the folder you picked. Copy them into Documents/IsleOfReveries on your PC.").setPositiveButton("OK", null).show()
+                        AlertDialog.Builder(this)
+                            .setTitle(R.string.saves_exported_title)
+                            .setMessage(resources.getQuantityString(R.plurals.saves_exported_msg, n, n))
+                            .setPositiveButton(R.string.ok, null)
+                            .show()
                     }
                 }
             }
@@ -542,7 +625,7 @@ class MainActivity : Activity() {
                     setBusy(false)
                     refreshUi()
                     pickStatus.text = ""
-                    toast("Game files imported — ready to play!")
+                    toast(getString(R.string.game_imported_toast))
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Import failed", t)
@@ -551,9 +634,9 @@ class MainActivity : Activity() {
                     val msg = friendlyMessage(t)
                     pickStatus.text = msg
                     AlertDialog.Builder(this)
-                        .setTitle("Import failed")
+                        .setTitle(R.string.import_failed_title)
                         .setMessage(msg)
-                        .setPositiveButton("OK", null)
+                        .setPositiveButton(R.string.ok, null)
                         .show()
                 }
             }
@@ -571,7 +654,7 @@ class MainActivity : Activity() {
             } catch (t: Throwable) {
                 Log.e(TAG, "$label failed", t)
                 runOnUiThread {
-                    AlertDialog.Builder(this).setTitle("$label failed").setMessage(friendlyMessage(t)).setPositiveButton("OK", null).show()
+                    AlertDialog.Builder(this).setTitle(getString(R.string.label_failed, label)).setMessage(friendlyMessage(t)).setPositiveButton(R.string.ok, null).show()
                 }
             } finally {
                 runOnUiThread {
@@ -585,9 +668,31 @@ class MainActivity : Activity() {
     private fun friendlyMessage(t: Throwable): String {
         val m = t.message
         if (t is IllegalArgumentException || t is IllegalStateException) {
-            return if (!m.isNullOrBlank()) m else "Something went wrong while importing."
+            return if (!m.isNullOrBlank()) localizeError(m) else getString(R.string.import_error_generic)
         }
-        return if (!m.isNullOrBlank()) m else "Unexpected error: ${t.javaClass.simpleName}"
+        return getString(R.string.unexpected_error, m?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName)
+    }
+
+    /**
+     * Bundle parser errors (C3ab) are English-only; translate the known ones when the UI is
+     * Chinese. Installer and save-manager errors are already localized where they are thrown.
+     */
+    private fun localizeError(m: String): String {
+        val locale = resources.configuration.locales[0]
+        if (locale.language != "zh") return m
+        return when {
+            m == "assets.dat is too small" -> "assets.dat 文件太小"
+            m == "Not a Construct 3 desktop asset bundle (bad magic)" -> "不是 Construct 3 桌面版资源包（文件头不匹配）"
+            m == "Unsupported Construct 3 bundle layout (missing fdir)" -> "不支持的 Construct 3 资源包结构（缺少 fdir）"
+            m.startsWith("Unsupported bundle entry count: ") -> "不支持的资源包条目数：" + m.removePrefix("Unsupported bundle entry count: ")
+            m.startsWith("Unexpected blob record at ") -> "资源包数据块记录异常：" + m.removePrefix("Unexpected blob record at ")
+            m.startsWith("Corrupt directory entry: ") -> "资源包目录项损坏：" + m.removePrefix("Corrupt directory entry: ")
+            m == "Bundle has no blob record" -> "资源包缺少数据块记录"
+            m.startsWith("Bundle size mismatch (expected ") -> "资源包大小不匹配（" + m.removePrefix("Bundle size mismatch (expected ").removeSuffix(")")
+            m.startsWith("unsafe path in bundle: ") -> "资源包包含不安全的路径：" + m.removePrefix("unsafe path in bundle: ")
+            m.startsWith("truncated bundle while reading ") -> "资源包被截断：" + m.removePrefix("truncated bundle while reading ")
+            else -> m
+        }
     }
 
     private fun toast(text: String) {

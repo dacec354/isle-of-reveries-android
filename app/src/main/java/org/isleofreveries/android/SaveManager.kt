@@ -32,7 +32,7 @@ object SaveManager {
     fun importFromTree(context: Context, treeUri: Uri): Int {
         val resolver = context.contentResolver
         val docs = Saf.findInTree(resolver, treeUri, 2) { it.endsWith(".json", ignoreCase = true) }
-        if (docs.isEmpty()) throw IllegalArgumentException("No .json save files found in the selected folder")
+        if (docs.isEmpty()) throw IllegalArgumentException(context.getString(R.string.error_no_saves_in_folder))
         val dir = gameSaveDir(context)
         dir.mkdirs()
         var copied = 0
@@ -45,7 +45,7 @@ object SaveManager {
                 copied++
             }
         }
-        if (copied == 0) throw IllegalArgumentException("Could not read any save file")
+        if (copied == 0) throw IllegalArgumentException(context.getString(R.string.error_read_save_failed))
         return copied
     }
 
@@ -53,14 +53,14 @@ object SaveManager {
     fun exportToTree(context: Context, treeUri: Uri): Int {
         val resolver = context.contentResolver
         val files = gameSaveDir(context).listFiles { f -> f.isFile } ?: return 0
-        if (files.isEmpty()) throw IllegalStateException("There are no saves to export yet")
+        if (files.isEmpty()) throw IllegalStateException(context.getString(R.string.error_no_saves_to_export))
         var written = 0
         for (f in files) {
             val out = Saf.openOrCreateForWrite(resolver, treeUri, "application/json", f.name) ?: continue
             out.use { o -> f.inputStream().use { i -> i.copyTo(o, 256 * 1024) } }
             written++
         }
-        if (written == 0) throw IllegalStateException("Could not write to the selected folder")
+        if (written == 0) throw IllegalStateException(context.getString(R.string.error_write_save_failed))
         return written
     }
 

@@ -1,4 +1,117 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Isle of Reveries</string>
+    <string name="app_name" translatable="false">Isle of Reveries</string>
+
+    <!-- Launcher: pick-game screen -->
+    <string name="welcome_title">Welcome to Isle of Reveries</string>
+    <string name="welcome_subtitle">Select your copy of the game.\nIt must be the PC (Steam) version.</string>
+    <string name="step_steam">Steam → Isle of Reveries → Manage → Browse local files</string>
+    <string name="step_copy">Copy the game folder (or just its www/assets.dat) to your phone</string>
+    <string name="select_game_files">Select game files</string>
+    <string name="or_pick_assets">or pick www/assets.dat</string>
+    <string name="or_import_zip">or import a .zip</string>
+    <string name="no_game_files_note">No game files are included. The app imports them from your own copy.</string>
+    <string name="no_file_manager_folder">No file manager available to pick a folder.</string>
+    <string name="no_file_manager_file">No file manager available to pick a file.</string>
+
+    <!-- Launcher: ready screen -->
+    <string name="ready_subtitle">Ready to play</string>
+    <string name="play">PLAY</string>
+    <string name="your_saves">Your saves</string>
+    <string name="import_pc_saves">Import PC saves</string>
+    <string name="export_saves">Export saves</string>
+    <string name="saves_note">Saves live in private storage. Import from Documents/IsleOfReveries on your PC, and export to a folder you can copy back — just like CelesteAndroid.</string>
+    <string name="no_saves">No saves yet</string>
+    <string name="no_saves_hint">Saves will appear here once the game writes them.</string>
+    <plurals name="saves_count">
+        <item quantity="one">%d save · %s</item>
+        <item quantity="other">%d saves · %s</item>
+    </plurals>
+    <string name="saves_more">%1$s + %2$d more</string>
+    <string name="settings">Settings</string>
+    <string name="start_direct_title">Start directly</string>
+    <string name="start_direct_desc">Skip this launcher and open the game</string>
+    <string name="touch_controls_title">On-screen controls</string>
+    <string name="touch_controls_desc">Show the touch gamepad over the game</string>
+    <string name="fade_controls_title">Fade controls while idle</string>
+    <string name="fade_controls_desc">Make the touch gamepad translucent when you are not touching it</string>
+    <string name="left_handed_title">Left-handed controls</string>
+    <string name="left_handed_desc">Mirror the touch gamepad layout horizontally</string>
+    <string name="edit_layout">Edit control layout</string>
+    <string name="game_files">Game files</string>
+    <string name="footer_note">No game files are included · Isle of Reveries © its authors</string>
+
+    <!-- Launcher: dialogs and progress -->
+    <string name="preparing">Preparing…</string>
+    <string name="export_saves_title">Export saves</string>
+    <string name="export_no_saves">There are no saves to export yet. Play the game and save first.</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="export_choose_folder_msg">Pick a folder (for example Download/IsleOfReveries). The app writes the save files there; copy them into Documents/IsleOfReveries on your PC to continue playing there.</string>
+    <string name="choose_folder">Choose folder</string>
+    <string name="reimport_game_files">Re-import game files</string>
+    <string name="remove_game_files">Remove game files</string>
+    <string name="remove_game_files_msg">This deletes the imported game files (about 74 MB). Your saves are kept. You can import them again at any time from your own copy of the game.</string>
+    <string name="remove">Remove</string>
+    <string name="game_files_removed">Game files removed</string>
+    <string name="importing_saves">Importing saves</string>
+    <string name="saves_imported_title">Saves imported</string>
+    <plurals name="saves_imported_msg">
+        <item quantity="one">Copied %d save file into the game save folder.</item>
+        <item quantity="other">Copied %d save files into the game save folder.</item>
+    </plurals>
+    <string name="exporting_saves">Exporting saves</string>
+    <string name="saves_exported_title">Saves exported</string>
+    <plurals name="saves_exported_msg">
+        <item quantity="one">Wrote %d file to the folder you picked. Copy it into Documents/IsleOfReveries on your PC.</item>
+        <item quantity="other">Wrote %d files to the folder you picked. Copy them into Documents/IsleOfReveries on your PC.</item>
+    </plurals>
+    <string name="game_imported_toast">Game files imported — ready to play!</string>
+    <string name="import_failed_title">Import failed</string>
+    <string name="label_failed">%s failed</string>
+    <string name="import_error_generic">Something went wrong while importing.</string>
+    <string name="unexpected_error">Unexpected error: %s</string>
+
+    <!-- Launcher shortcuts -->
+    <string name="shortcut_settings_short">Settings</string>
+    <string name="shortcut_settings_long">Launcher settings</string>
+
+    <!-- Bundle importer progress and errors -->
+    <string name="progress_looking_for_assets">Looking for assets.dat</string>
+    <string name="error_no_assets_in_folder">No www/assets.dat found in the selected folder.\nPick the “Isle of Reveries” game folder or its “www” folder.</string>
+    <string name="error_open_assets">Could not open assets.dat</string>
+    <string name="error_open_selected_file">Could not open the selected file</string>
+    <string name="error_pick_valid_file">Please pick the game www/assets.dat, a .zip of the game, or the game folder.</string>
+    <string name="progress_reading_zip">Reading zip</string>
+    <string name="error_zip_no_assets">The zip does not contain www/assets.dat</string>
+    <string name="progress_copying_assets">Copying assets.dat</string>
+    <string name="error_assets_too_large">assets.dat is unexpectedly large</string>
+    <string name="error_not_assets_dat">This file is not an Isle of Reveries assets.dat (missing %s)</string>
+    <string name="error_not_enough_space">Not enough free space: need about %d MB, %d MB available</string>
+    <string name="progress_unpacking">Unpacking game files</string>
+    <string name="error_replace_failed">Could not replace the existing game files</string>
+    <string name="progress_done">Done</string>
+    <string name="error_no_saves_in_folder">No .json save files found in the selected folder</string>
+    <string name="error_read_save_failed">Could not read any save file</string>
+    <string name="error_no_saves_to_export">There are no saves to export yet</string>
+    <string name="error_write_save_failed">Could not write to the selected folder</string>
+
+    <!-- Game activity -->
+    <string name="game_loading">Starting Isle of Reveries…</string>
+    <string name="quit_title">Leave Isle of Reveries?</string>
+    <string name="quit_message">The game is saved by its own save points. Your saves stay on this device.</string>
+    <string name="quit_confirm">Quit to launcher</string>
+    <string name="keep_playing">Keep playing</string>
+    <string name="server_start_failed">Could not start the local game server: %s</string>
+    <string name="page_load_failed">The game page failed to load: %s</string>
+
+    <!-- Touch layout editor -->
+    <string name="editor_hint_drag">Drag a control to move it.</string>
+    <string name="editor_hint_select">Tap a control to select it, then resize it with the buttons below.</string>
+    <string name="editor_left_handed">Left-handed</string>
+    <string name="editor_smaller">− Smaller</string>
+    <string name="editor_bigger">+ Bigger</string>
+    <string name="editor_reset">Reset</string>
+    <string name="editor_done">Done</string>
+    <string name="editor_selected_status">%1$s selected · size %2$d%% · drag to move</string>
 </resources>

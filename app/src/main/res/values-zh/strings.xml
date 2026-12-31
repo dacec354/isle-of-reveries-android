@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 启动器：导入游戏界面 -->
+    <string name="welcome_title">欢迎来到 Isle of Reveries</string>
+    <string name="welcome_subtitle">选择你自己的游戏副本。\n必须是 PC（Steam）版本。</string>
+    <string name="step_steam">Steam → Isle of Reveries → 管理 → 浏览本地文件</string>
+    <string name="step_copy">把游戏文件夹（或仅其中的 www/assets.dat）复制到手机</string>
+    <string name="select_game_files">选择游戏文件</string>
+    <string name="or_pick_assets">或直接选择 www/assets.dat</string>
+    <string name="or_import_zip">或导入 .zip</string>
+    <string name="no_game_files_note">本应用不包含游戏文件，所有文件都从你自己的游戏副本导入。</string>
+    <string name="no_file_manager_folder">没有可用于选择文件夹的文件管理器。</string>
+    <string name="no_file_manager_file">没有可用于选择文件的文件管理器。</string>
+
+    <!-- 启动器：就绪界面 -->
+    <string name="ready_subtitle">准备就绪</string>
+    <string name="play">开始游戏</string>
+    <string name="your_saves">存档</string>
+    <string name="import_pc_saves">导入 PC 存档</string>
+    <string name="export_saves">导出存档</string>
+    <string name="saves_note">存档保存在应用私有目录。可从 PC 的 Documents/IsleOfReveries 导入，也可导出到能拷回 PC 的文件夹——和 CelesteAndroid 一样。</string>
+    <string name="no_saves">暂无存档</string>
+    <string name="no_saves_hint">游戏写入存档后会显示在这里。</string>
+    <plurals name="saves_count">
+        <item quantity="other">%d 个存档 · %s</item>
+    </plurals>
+    <string name="saves_more">%1$s 等 %2$d 个</string>
+    <string name="settings">设置</string>
+    <string name="start_direct_title">直接启动</string>
+    <string name="start_direct_desc">跳过这个启动器，直接进入游戏</string>
+    <string name="touch_controls_title">屏幕触摸手柄</string>
+    <string name="touch_controls_desc">在游戏画面上显示触摸手柄</string>
+    <string name="fade_controls_title">空闲时淡化手柄</string>
+    <string name="fade_controls_desc">不触摸时让手柄变淡</string>
+    <string name="left_handed_title">左手模式</string>
+    <string name="left_handed_desc">把触摸手柄布局左右镜像</string>
+    <string name="edit_layout">编辑按键布局</string>
+    <string name="game_files">游戏文件</string>
+    <string name="footer_note">不包含任何游戏文件 · Isle of Reveries © 其作者</string>
+
+    <!-- 启动器：对话框与进度 -->
+    <string name="preparing">准备中…</string>
+    <string name="export_saves_title">导出存档</string>
+    <string name="export_no_saves">还没有可导出的存档。请先在游戏中保存。</string>
+    <string name="ok">确定</string>
+    <string name="cancel">取消</string>
+    <string name="export_choose_folder_msg">选择一个文件夹（例如 Download/IsleOfReveries）。应用会把存档文件写入这个文件夹；把它复制到 PC 的 Documents/IsleOfReveries 就可以在 PC 上继续游玩。</string>
+    <string name="choose_folder">选择文件夹</string>
+    <string name="reimport_game_files">重新导入游戏文件</string>
+    <string name="remove_game_files">删除游戏文件</string>
+    <string name="remove_game_files_msg">这会删除已导入的游戏文件（约 74 MB）。你的存档会保留。之后随时可以从你自己的游戏副本重新导入。</string>
+    <string name="remove">删除</string>
+    <string name="game_files_removed">游戏文件已删除</string>
+    <string name="importing_saves">正在导入存档</string>
+    <string name="saves_imported_title">存档已导入</string>
+    <plurals name="saves_imported_msg">
+        <item quantity="other">已复制 %d 个存档文件到游戏存档目录。</item>
+    </plurals>
+    <string name="exporting_saves">正在导出存档</string>
+    <string name="saves_exported_title">存档已导出</string>
+    <plurals name="saves_exported_msg">
+        <item quantity="other">已写入 %d 个文件到你选择的文件夹。把它们复制到 PC 的 Documents/IsleOfReveries 即可。</item>
+    </plurals>
+    <string name="game_imported_toast">游戏文件已导入——可以开始游戏了！</string>
+    <string name="import_failed_title">导入失败</string>
+    <string name="label_failed">%s失败</string>
+    <string name="import_error_generic">导入时出现了问题。</string>
+    <string name="unexpected_error">意外错误：%s</string>
+
+    <!-- 启动器长按快捷方式 -->
+    <string name="shortcut_settings_short">设置</string>
+    <string name="shortcut_settings_long">启动器设置</string>
+
+    <!-- 资源包导入进度与错误 -->
+    <string name="progress_looking_for_assets">正在查找 assets.dat</string>
+    <string name="error_no_assets_in_folder">所选文件夹中没有找到 www/assets.dat。\n请选择 “Isle of Reveries” 游戏文件夹或其 “www” 文件夹。</string>
+    <string name="error_open_assets">无法打开 assets.dat</string>
+    <string name="error_open_selected_file">无法打开所选文件</string>
+    <string name="error_pick_valid_file">请选择游戏的 www/assets.dat、游戏的 .zip 压缩包，或游戏文件夹。</string>
+    <string name="progress_reading_zip">正在读取压缩包</string>
+    <string name="error_zip_no_assets">压缩包中不包含 www/assets.dat</string>
+    <string name="progress_copying_assets">正在复制 assets.dat</string>
+    <string name="error_assets_too_large">assets.dat 大小异常</string>
+    <string name="error_not_assets_dat">这个文件不是 Isle of Reveries 的 assets.dat（缺少 %s）</string>
+    <string name="error_not_enough_space">存储空间不足：约需 %d MB，当前可用 %d MB</string>
+    <string name="progress_unpacking">正在解压游戏文件</string>
+    <string name="error_replace_failed">无法替换现有的游戏文件</string>
+    <string name="progress_done">完成</string>
+    <string name="error_no_saves_in_folder">所选文件夹中没有找到 .json 存档文件</string>
+    <string name="error_read_save_failed">无法读取任何存档文件</string>
+    <string name="error_no_saves_to_export">还没有可导出的存档</string>
+    <string name="error_write_save_failed">无法写入所选文件夹</string>
+
+    <!-- 游戏界面 -->
+    <string name="game_loading">正在启动 Isle of Reveries…</string>
+    <string name="quit_title">退出 Isle of Reveries？</string>
+    <string name="quit_message">游戏会通过自身的存档点保存进度，存档会保留在本设备上。</string>
+    <string name="quit_confirm">退出到启动器</string>
+    <string name="keep_playing">继续游戏</string>
+    <string name="server_start_failed">无法启动本地游戏服务器：%s</string>
+    <string name="page_load_failed">游戏页面加载失败：%s</string>
+
+    <!-- 触摸布局编辑器 -->
+    <string name="editor_hint_drag">拖动按键可移动位置。</string>
+    <string name="editor_hint_select">点选一个按键，然后用下方按钮调整大小。</string>
+    <string name="editor_left_handed">左手模式</string>
+    <string name="editor_smaller">− 缩小</string>
+    <string name="editor_bigger">+ 放大</string>
+    <string name="editor_reset">重置</string>
+    <string name="editor_done">完成</string>
+    <string name="editor_selected_status">%1$s 已选中 · 大小 %2$d%% · 拖动可移动</string>
+</resources>

@@ -27,6 +27,8 @@ save transfer — no game files are included in this repository or in the APK.
 | ⌨️ **Keyboard** | The game's own keyboard mapping (movement keys, Space = Jump, E/J/K/L, Q, Enter, Tab) works if you connect a keyboard. |
 | 🔒 **Your files stay yours** | The original PC files are never modified and no game data is redistributed; everything lives in the app's private storage. Backup excludes the ~74 MB of imported game files and keeps your saves. |
 | ⚙️ **Settings** | Start directly (skip the launcher), on-screen controls, fade while idle, left-handed, layout editor, and game-file management (re-import / remove). |
+| 🌏 **Chinese / English UI** | The launcher, dialogs, layout editor, game loading/exit prompts and long-press shortcut labels follow the device language: **Simplified Chinese when the system is Chinese, English otherwise**. (The game's own Chinese text comes from a patched game bundle — see [Chinese localization](#chinese-localization-how-it-works).) |
+| 🖱️ **Launcher shortcut + game category** | Long-press the app icon for **Settings** (opens the launcher scrolled to the settings card), like CelesteAndroid; tapping the icon opens the launcher and its **PLAY** button starts the game. The manifest sets `android:isGame="true"` and `android:appCategory="game"`, so Android launchers classify the app as a game. |
 
 ## Screenshots
 
@@ -42,6 +44,10 @@ loopback server (desktop Chromium harness; see [docs/TESTING.md](docs/TESTING.md
 | <img src="docs/media/zh-load.png" width="420" alt="Chinese load choice"> | <img src="docs/media/zh-equip.png" width="420" alt="Chinese equip panel"> |
 | **Launcher on the Odin 3 Portal** | **Running on the Odin 3 Portal** |
 | <img src="docs/media/device-launcher.png" width="420" alt="Launcher on device"> | <img src="docs/media/device-gameplay.png" width="420" alt="Game on device"> |
+| **Launcher in Chinese (system language: zh-CN)** | **"Settings" shortcut (launcher scrolled to settings)** |
+| <img src="docs/media/device-launcher-zh.png" width="420" alt="Chinese launcher on device"> | <img src="docs/media/device-settings-shortcut-zh.png" width="420" alt="Settings shortcut on device"> |
+| **Stick knob follows the finger (device)** | **Idle fade at 60 % (device)** |
+| <img src="docs/media/device-stick.png" width="420" alt="Stick dragged on device"> | <img src="docs/media/device-overlay-faded.png" width="420" alt="Faded touch controls on device"> |
 
 ## Requirements
 
@@ -78,28 +84,53 @@ loopback server (desktop Chromium harness; see [docs/TESTING.md](docs/TESTING.md
 The app is just a launcher: you can remove the imported game files again from **Game files**, and
 your saves are kept.
 
-### Chinese localization (community patch)
+**Which language will the app speak?** The launcher and all its dialogs follow the device
+language — Chinese when the system is set to Chinese, English otherwise (no switch to toggle).
+**The game's own language is separate:** it comes from the game bundle you import. For Chinese in
+the game itself you import a patched `www/assets.dat`; see the next section.
 
-The game ships in English. A fan-made Simplified Chinese patch exists:
-[ZzySlhbcf/IsleOfReveriesHan](https://github.com/ZzySlhbcf/IsleOfReveriesHan) (see also its
-Steam guide). Its installer for the PC version simply replaces `www/assets.dat` with a patched
-bundle (Chinese fonts/sheets + a display-layer translation hook). **That works here too**, because
-this app imports exactly that file and never checks a hash:
+### Chinese localization: how it works
+
+**Short answer: yes — Chinese in the game comes from importing a `www/assets.dat` that has already
+been processed by the community Chinese patch.** The app contains no game translation of its own;
+the game's text, Chinese font sheets and redrawn images all live inside that bundle. Import the
+patched file exactly like the original game file (folder / `www/assets.dat` / `.zip`) and the
+game runs in Simplified Chinese. Nothing else needs to be enabled or repacked, and you can switch
+back to English at any time by importing your original Steam `www/assets.dat` again.
+
+The fan-made patch is
+[ZzySlhbcf/IsleOfReveriesHan](https://github.com/ZzySlhbcf/IsleOfReveriesHan) (also announced in
+its Steam guide). Its PC installer simply replaces `www/assets.dat` with a patched bundle
+(Chinese fonts/sheets + a display-layer translation hook). **That works here too**, because this
+app imports exactly that file and never checks a hash:
 
 1. Get the patched `www/assets.dat` from the patch's repository/release (it is built from the
    Windows Steam build, so its `scripts/main.js` says `windows-webview2`).
-2. Copy it to the phone (e.g. `Download/IsleOfReveriesHan/assets.dat`) and use **Game files →
-   Re-import** / **Select game files** → *pick www/assets.dat* to import it (or replace the file in
-   the game folder on your PC before importing).
-3. Start the game — the app rewrites the export type at serve time, the patch's runtime hook runs
+2. Copy it to the phone (e.g. `Download/IsleOfReveriesHan/www/assets.dat`).
+3. In the app use **Game files → Re-import game files** or **Select game files** and pick the
+   patched `www/assets.dat` (or the folder/zip that contains it). It replaces the imported game
+   files; your saves are kept. You can also replace `www/assets.dat` in the game folder on your
+   PC before importing.
+4. Start the game — the app rewrites the export type at serve time, the patch's runtime hook runs
    in the game worker and translates dialogue, items, load-slot details and many images.
 
 The bundle must match the game version the patch supports (currently Steam Build **26020230**).
-The mod itself is third-party and not included here — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-Verified in the Chromium harness with a real PC save: the load screen shows “朝圣者圣殿”, the
-EQUIP panel shows “装备 / 朝圣者之剑” ([zh-load.png](docs/media/zh-load.png),
-[zh-equip.png](docs/media/zh-equip.png)). A few baked-in title/slot labels (e.g. LOAD / NEW / BACK)
-remain English in the patch itself.
+The mod itself is third-party and not included in this repository or APK — see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Two separate layers of Chinese are worth keeping apart:
+
+| Layer | Where the Chinese comes from | How to get it |
+|---|---|---|
+| **App UI** (launcher, dialogs, layout editor, loading/exit prompts, shortcut labels) | Built into the APK: `res/values-zh/strings.xml` | Automatic when the device language is Chinese; English otherwise |
+| **Game** (dialogue, items, menus, images) | The imported `www/assets.dat` | Import the community-patched bundle as described above |
+
+Verified with the Windows-built patched bundle (827 files, 74 MB, md5 `ca53b9…`) in the
+Chromium harness with a real PC save: the load screen shows “朝圣者圣殿”, the EQUIP panel shows
+“装备 / 朝圣者之剑” ([zh-load.png](docs/media/zh-load.png), [zh-equip.png](docs/media/zh-equip.png)).
+The same Chinese bundle was also imported on the Odin 3 Portal (Chinese title/slot/load/EQUIP
+screens on device). A few baked-in title/slot labels (e.g. LOAD / NEW / BACK, the title's START
+GAME) remain English in the patch itself — that is how the patch is made.
 
 ### Saves: PC ↔ Android
 
@@ -131,7 +162,7 @@ The ready screen has:
 - **Start directly** — skip the launcher and open the game straight away (the game's Back dialog
   brings you back to the launcher).
 - **On-screen controls** — show/hide the touch gamepad. Hide it when using a controller/keyboard.
-- **Fade controls while idle** — the gamepad becomes translucent after ~2.6 s without touch.
+- **Fade controls while idle** — the gamepad dims to ~60 % after ~2.6 s without touch.
 - **Left-handed controls** — mirrors the whole layout horizontally.
 - **Edit control layout** — drag any control to move it; tap to select and use **− Smaller /
   + Bigger** to resize; **Left-handed**, **Reset**, **Done**. The layout is saved in preferences and
@@ -212,19 +243,28 @@ instructions and CI notes: [docs/BUILDING.md](docs/BUILDING.md).
   community Chinese patch. The official English Windows bundle was not tested separately, but it
   uses the same export type and file layout; if a future game update changes the bundle format the
   importer rejects it cleanly ("not an Isle of Reveries assets.dat").
-- **Device verification (Odin 3 Portal, Android 15):** the launcher (`docs/media/device-launcher.png`),
-  PLAY → WebView → title screen → save-slot screen (`docs/media/device-gameplay.png`) were verified
-  on the device, and the game was played for tens of minutes at ~60 fps (user report). Three bugs
-  found on device were fixed: an immersive-mode NPE before `setContentView`, a missing `INTERNET`
-  permission (needed for the loopback server), and the wordmark being clipped to "ISLE".
+- **Device verification (Odin 3 Portal, Android 15):** the launcher
+  (`docs/media/device-launcher.png`, Chinese `docs/media/device-launcher-zh.png`), PLAY → WebView →
+  title screen → save-slot screen (`docs/media/device-gameplay.png`) were verified on the device,
+  and the game was played for tens of minutes at ~60 fps (user report). The launcher and shortcut
+  labels follow the system language (zh-CN → Chinese, an en-US app locale → English, then restored);
+  the dynamic shortcut **Settings** is published and its intent opens the launcher scrolled to
+  settings (`docs/media/device-settings-shortcut-zh.png`; the user confirmed the Odin launcher's
+  long-press menu shows 设置); the manifest marks the app as a game (`isGame=true`,
+  `appCategory=game`); the stick knob follows the finger
+  (`docs/media/device-stick.png`) and the 60 % idle fade is visible (`docs/media/device-overlay-faded.png`).
+  Bugs found on device were fixed: an immersive-mode NPE before `setContentView`, a missing
+  `INTERNET` permission (needed for the loopback server), the wordmark being clipped to "ISLE",
+  a stale joystick knob (missing `invalidate()` on `ACTION_MOVE`; the game input itself was fine),
+  and the launcher originally had hard-coded English only.
 - **Some flows were only partially exercised:** the browser harness verified loading a real 1.35 MB
   PC save, writing `settings.json`/`SystemLoad.json`, menus, movement, jump and attack; SAF
   import/export from the UI, the layout editor, hardware gamepad forwarding, triggering a big
   in-game save write (`<Slot>_Auto/_Manual.json`), output audio and multiplayer were not. See
   [docs/TESTING.md](docs/TESTING.md#not-tested--known-gaps).
-- **Touch overlay idle fade** can make the controls nearly invisible on bright backgrounds if you
-  do not touch for a while; touching the screen again brings them back. Turn off *Fade controls
-  while idle* in Settings if you prefer them always visible.
+- **Touch overlay idle fade** dims the controls to ~60 % after ~2.6 s without touch; the next
+  touch brings them back to full opacity. Turn off *Fade controls while idle* in Settings if you
+  prefer them always fully visible.
 - **Steam features are stubbed.** Achievements, leaderboards, Steam overlay and Steam Cloud are not
   available on Android; the game's event code does not use the Steamworks plugin, so play is
   unaffected. Save transfer is done with Import/Export saves.
@@ -242,7 +282,7 @@ instructions and CI notes: [docs/BUILDING.md](docs/BUILDING.md).
 isle-of-reveries-android/
 ├── app/                      Android app (Kotlin, no third-party deps)
 │   ├── src/main/java/org/isleofreveries/android/
-│   │   ├── MainActivity.kt           launcher: import, play, saves, settings
+│   │   ├── MainActivity.kt           launcher: import, play, saves, settings, shortcuts
 │   │   ├── GameActivity.kt           full-screen WebView host + hardware gamepad
 │   │   ├── GameInstaller.kt          SAF import (folder / assets.dat / zip) → private storage
 │   │   ├── C3ab.kt                   Construct 3 assets.dat parser + extractor
@@ -256,7 +296,7 @@ isle-of-reveries-android/
 │   │   ├── InputState.kt             merged touch + hardware virtual gamepad state
 │   │   ├── Prefs.kt                  preferences
 │   │   └── Ui.kt                     palette + view builders
-│   └── src/main/res/                 strings, theme, icons, Pixelify Sans font
+│   └── src/main/res/                 strings (English values/, Chinese values-zh/), theme, icons, Pixelify Sans font
 ├── web-shim/                 JS compatibility layer (bundled into APK assets)
 │   ├── wrapper.js            linux-cef wrapper protocol
 │   ├── fs.js                 FileSystem plugin emulation → AndroidHost or IndexedDB

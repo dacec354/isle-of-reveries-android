@@ -89,7 +89,7 @@ class GameActivity : Activity() {
             webView.loadUrl(srv.pageUrl)
         } catch (e: Exception) {
             Log.e(TAG, "Could not start local server", e)
-            showFatal("Could not start the local game server: ${e.message}")
+            showFatal(getString(R.string.server_start_failed, e.message ?: e.javaClass.simpleName))
         }
     }
 
@@ -137,7 +137,7 @@ class GameActivity : Activity() {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
                     Log.e(TAG, "Page error: ${error?.description}")
-                    showFatal("The game page failed to load: ${error?.description}")
+                    showFatal(getString(R.string.page_load_failed, error?.description ?: ""))
                 }
             }
         }
@@ -155,7 +155,7 @@ class GameActivity : Activity() {
         box.gravity = Gravity.CENTER
         box.setBackgroundColor(Color.BLACK)
         box.addView(TextView(this).apply {
-            text = "Starting Isle of Reveries…"
+            text = getString(R.string.game_loading)
             setTextColor(Color.rgb(247, 235, 211))
             textSize = 16f
         })
@@ -305,10 +305,10 @@ class GameActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         AlertDialog.Builder(this)
-            .setTitle("Leave Isle of Reveries?")
-            .setMessage("The game is saved by its own save points. Your saves stay on this device.")
-            .setPositiveButton("Quit to launcher") { _, _ -> exitToLauncher() }
-            .setNegativeButton("Keep playing", null)
+            .setTitle(R.string.quit_title)
+            .setMessage(R.string.quit_message)
+            .setPositiveButton(R.string.quit_confirm) { _, _ -> exitToLauncher() }
+            .setNegativeButton(R.string.keep_playing, null)
             .show()
     }
 
@@ -324,9 +324,9 @@ class GameActivity : Activity() {
     private fun showFatal(message: String) {
         if (isFinishing) return
         AlertDialog.Builder(this)
-            .setTitle("Isle of Reveries")
+            .setTitle(R.string.app_name)
             .setMessage(message)
-            .setPositiveButton("OK") { _, _ -> finish() }
+            .setPositiveButton(R.string.ok) { _, _ -> finish() }
             .setCancelable(false)
             .show()
     }

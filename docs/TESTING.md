@@ -11,7 +11,7 @@ This page records what was verified, how, and what was **not** verified.
 | Full runtime with the real game (desktop Chromium) | Unpacked export + `web-shim/` served locally; virtual gamepad and synthetic keyboard; real PC saves seeded | Title screen → save slots → LOAD → MANUAL → **loaded a 1,356,619-character PC save** → in-game world with HUD; left stick movement, Jump and Start (EQUIP) work; real `settings.json` write round-trip; new-game intro works without saves. Screenshots: `docs/media/`, logs/shots in `.ref/reveries-test/shots/` |
 | APK build | `./scripts/build.sh assembleDebug` (online and offline) + `aapt2` / `zipinfo` checks | `app/build/outputs/apk/debug/app-debug.apk` (~920 KB); package `org.isleofreveries.android`, versionName 1.0.0, minSdk 26, target/compile 35, label "Isle of Reveries"; manifest has the three activities; APK assets contain `wrapper.js`, `fs.js`, `steam.js`, `input.js`, `android-bridge.js` |
 | Windows-built bundle (community Chinese patch) | Downloaded `www/assets.dat` from [ZzySlhbcf/IsleOfReveriesHan](https://github.com/ZzySlhbcf/IsleOfReveriesHan) (md5 `ca53b9…`, 75,169,868 bytes); extracted with both parsers; served by `GameHttpServer` (with the `windows-webview2` → `linux-cef` rewrite) + `web-shim/` + mock `AndroidHost` in Chromium; real PC saves seeded | 827 files, 74 MB; Kotlin and Python output identical; runtime hook runs (`__isleCNPatched` true) and translates; load-choice screen shows “朝圣者圣殿”, EQUIP shows “装备 / 朝圣者之剑” (`docs/media/zh-load.png`, `zh-equip.png`); real save loads into the world. Some baked-in menu labels (LOAD / NEW / BACK) stay English, as in the patch itself |
-| On-device (AYN Odin 3 Portal, Android 15) | `adb install`, APK launched, game files + saves seeded via `run-as`, screenshots + logcat | Launcher renders with the game icon and save summary (`docs/media/device-launcher.png`); PLAY → WebView → title → save-slot screen (`docs/media/device-gameplay.png`); game played for tens of minutes at ~60 fps (user report). Fixed on-device bugs: immersive NPE before `setContentView`, missing `INTERNET` permission, wordmark clipped to "ISLE". Not exercised from the UI: SAF import/export, layout editor, hardware gamepad, big save write, multiplayer |
+| On-device (AYN Odin 3 Portal, Android 15) | `adb install`, APK launched, game files + saves seeded via `run-as`, synthetic touches/paths, screenshots + logcat | Launcher (English `docs/media/device-launcher.png`, Chinese `device-launcher-zh.png`) and PLAY → WebView → title → save-slot screen (`device-gameplay.png`); game played for tens of minutes at ~60 fps (user report). Chinese Windows-built bundle (827 files) seeded and played on device with Chinese load/EQUIP screens. Launcher + shortcut labels follow system language (zh-CN → Chinese, en-US app locale → English, then restored); the `settings` dynamic shortcut present with localized label and correct intent; `aapt2` confirms `isGame=true`, `appCategory=game`; stick knob follows the finger (`device-stick.png`); 60 % idle fade visible (`device-overlay-faded.png`). Fixed on-device bugs: immersive NPE before `setContentView`, missing `INTERNET`, wordmark clipped to "ISLE", hard-coded English launcher, stale stick knob. Not exercised from the UI: SAF import/export, layout editor, hardware gamepad, big save write, multiplayer, the long-press popup itself (shortcut data/intents were checked), launcher game-grouping |
 
 ## 1. Bundle parser
 
@@ -115,11 +115,13 @@ The official English **Windows** bundle was not tested separately (same export t
 
 ## 6. On-device verification (AYN Odin 3 Portal, Android 15, serial 139e879a)
 
-- APK installed with `adb install -r`; game files (801 files, 72 MB) and the user's PC saves seeded
-  into private storage via `run-as` (debug build).
-- Launcher screenshot: `docs/media/device-launcher.png` (game icon from the imported files,
-  "4 saves · 2.6 MB", settings switches). Gameplay screenshot: `docs/media/device-gameplay.png`
-  (title → save-slot screen, over the Odin's own performance overlay: 58 FPS in that frame).
+- APK installed with `adb install -r`; game files (801 files, 72 MB; later replaced by the
+  827-file Chinese bundle) and the user's PC saves seeded into private storage via `run-as`
+  (debug build).
+- Launcher screenshot: `docs/media/device-launcher.png` (English, "4 saves · 2.9 MB"; Chinese
+  version in `docs/media/device-launcher-zh.png`). Gameplay screenshot:
+  `docs/media/device-gameplay.png` (title → save-slot screen, over the Odin's own performance
+  overlay: 58 FPS in that frame).
 - Bugs found and fixed on device:
   1. `GameActivity.applyImmersive()` called `window.insetsController` before `setContentView` →
      `NullPointerException` from `PhoneWindow.getInsetsController` on Android 15 (app crashed when
@@ -133,10 +135,65 @@ The official English **Windows** bundle was not tested separately (same export t
 - Played for tens of minutes at roughly 60 fps (user report); audio and touch input are working in
   play.
 
+### Launcher language (zh-CN system → English override → restored)
+
+The Odin's system locale is `zh-Hans-CN`, so the launcher opened in Simplified Chinese: pick
+screen / ready screen, save count “4 个存档 · 2.9 MB”, settings switches, buttons and dialogs all
+from `values-zh`; the wordmark stays in Pixelify Sans while Chinese text uses the system font
+(`docs/media/device-launcher-zh.png`). To exercise the other branch without changing the system
+language:
+
+```
+adb shell cmd locale set-app-locales org.isleofreveries.android --user 0 --locales en-US
+adb shell am force-stop org.isleofreveries.android
+adb shell am start -n org.isleofreveries.android/.MainActivity
+# screenshot: English launcher + English shortcut labels
+adb shell cmd locale set-app-locales org.isleofreveries.android --user 0   # clear override
+```
+
+Result: English UI and `Play / Settings` shortcut labels under `en-US`, then Chinese again once the
+override was cleared (`get-app-locales` → `[]`). No in-app language switch exists.
+
+### Launcher shortcuts and game category
+
+- `adb shell cmd shortcut get-shortcuts --user 0 org.isleofreveries.android` lists the dynamic
+  shortcut `settings` (“设置” / “启动器设置”, action `org.isleofreveries.android.SETTINGS`, targeting
+  `MainActivity`); after the en-US switch the labels became “Settings” / “Launcher settings”.
+- `am start -n org.isleofreveries.android/.MainActivity -a org.isleofreveries.android.SETTINGS` →
+  `topResumedActivity = MainActivity`, screenshot scrolled to the settings card
+  (`docs/media/device-settings-shortcut-zh.png`).
+- An earlier build also published a `play` shortcut. The user checked the long-press menu on the
+  Odin launcher: it showed **设置** and **开始游戏**. Since tapping the icon already opens the
+  launcher, they asked to drop **开始游戏**; it was removed from `publishShortcuts()` (and
+  `ACTION_PLAY`/its strings). `setDynamicShortcuts` replaces the set, so the next launch drops it.
+- `aapt2 dump xmltree ... --file AndroidManifest.xml` shows `isGame=true`, `appCategory=0`
+  (`CATEGORY_GAME`), `launchMode=1`; `aapt2 dump badging` prints `application-isGame`.
+
+### Joystick knob and idle fade
+
+With the title screen showing, `adb shell input motionevent DOWN 288 756` (stick centre),
+`MOVE 388 756` → the drawn knob is at the right edge of the stick; `MOVE 288 656` → the knob is
+at the top (`docs/media/device-stick.png`). Before the fix, the knob stayed at the DOWN position
+because `TouchOverlayView.updateStick()` never called `invalidate()`; the game still received the
+axis values, which is why control worked while the knob did not. After releasing, tapping an empty
+spot restores full opacity and 6 s later the overlay is at 60 % alpha
+(`docs/media/device-overlay-faded.png`).
+
+### Chinese game bundle on device
+
+The user's patched `www/assets.dat` (from `ZzySlhbcf/IsleOfReveriesHan`, 75,169,868 bytes) was
+imported/seeded as 827 files and played on the Odin: title, save slots, load choice and EQUIP show
+the Chinese patch (e.g. “朝圣者圣殿”, “装备”, “朝圣者之剑”); touch taps reach the game; saves are
+kept. The launcher itself is Chinese because the system language is Chinese.
+
 ## Not tested / known gaps
 
 - **Official English Windows bundle**: not tested separately; the Windows-built Chinese patch
   bundle was (see §5).
+- **Launcher icon long-press popup**: the user confirmed on the Odin launcher that the popup shows
+  the **设置** shortcut (and **开始游戏** before the Play shortcut was removed). The launcher's
+  game-category grouping was not visually verified; `isGame`/`appCategory` were checked in the
+  built manifest with `aapt2`.
 - **On-device UI still not exercised from the UI**: SAF import/export pickers, the layout editor,
   the back dialog and hardware-controller forwarding have only been compiled and reviewed; the
   device runs during testing were seeded with `run-as`. `adb logcat -s IORLauncher IORGame IORHost

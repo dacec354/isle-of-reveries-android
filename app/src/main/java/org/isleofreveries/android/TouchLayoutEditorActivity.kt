@@ -48,9 +48,9 @@ class TouchLayoutEditorActivity : Activity() {
             setPadding(Ui.dp(this@TouchLayoutEditorActivity, 28f), Ui.dp(this@TouchLayoutEditorActivity, 16f), Ui.dp(this@TouchLayoutEditorActivity, 28f), Ui.dp(this@TouchLayoutEditorActivity, 12f))
             background = Ui.rounded(this@TouchLayoutEditorActivity, Color.argb(205, 18, 15, 12), 0f)
         }
-        status = Ui.label(this, "Drag a control to move it.", 13f, Ui.INK, bold = true).apply { gravity = Gravity.CENTER }
+        status = Ui.label(this, getString(R.string.editor_hint_drag), 13f, Ui.INK, bold = true).apply { gravity = Gravity.CENTER }
         top.addView(status)
-        top.addView(Ui.label(this, "Tap a control to select it, then resize it with the buttons below.", 11f, Ui.MUTED, pixel = false).apply { gravity = Gravity.CENTER },
+        top.addView(Ui.label(this, getString(R.string.editor_hint_select), 11f, Ui.MUTED, pixel = false).apply { gravity = Gravity.CENTER },
             Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 5f)))
         root.addView(top, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
@@ -60,19 +60,19 @@ class TouchLayoutEditorActivity : Activity() {
             setPadding(Ui.dp(this@TouchLayoutEditorActivity, 20f), Ui.dp(this@TouchLayoutEditorActivity, 12f), Ui.dp(this@TouchLayoutEditorActivity, 20f), Ui.dp(this@TouchLayoutEditorActivity, 16f))
             background = Ui.rounded(this@TouchLayoutEditorActivity, Color.argb(205, 18, 15, 12), 0f)
         }
-        leftChip = Ui.chip(this, "Left-handed", prefs.leftHanded) {
+        leftChip = Ui.chip(this, getString(R.string.editor_left_handed), prefs.leftHanded) {
             prefs.leftHanded = !prefs.leftHanded
             overlay.leftHanded = prefs.leftHanded
             refreshLeftChip()
         }
         bottom.addView(leftChip)
-        bottom.addView(Ui.chip(this, "− Smaller", false) { overlay.resizeSelected(-0.01f); updateStatus(overlay.selected()) }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 8f)))
-        bottom.addView(Ui.chip(this, "+ Bigger", false) { overlay.resizeSelected(0.01f); updateStatus(overlay.selected()) }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 8f)))
-        bottom.addView(Ui.chip(this, "Reset", false) {
+        bottom.addView(Ui.chip(this, getString(R.string.editor_smaller), false) { overlay.resizeSelected(-0.01f); updateStatus(overlay.selected()) }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 8f)))
+        bottom.addView(Ui.chip(this, getString(R.string.editor_bigger), false) { overlay.resizeSelected(0.01f); updateStatus(overlay.selected()) }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 8f)))
+        bottom.addView(Ui.chip(this, getString(R.string.editor_reset), false) {
             overlay.resetLayout()
             updateStatus(null)
         }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 8f)))
-        bottom.addView(Ui.button(this, "Done", Ui.AMBER, Ui.ON_AMBER, sizeSp = 13f, radiusDp = 8f) {
+        bottom.addView(Ui.button(this, getString(R.string.editor_done), Ui.AMBER, Ui.ON_AMBER, sizeSp = 13f, radiusDp = 8f) {
             saveAndFinish()
         }, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, left = Ui.dp(this, 14f)))
         root.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
@@ -87,8 +87,8 @@ class TouchLayoutEditorActivity : Activity() {
     }
 
     private fun updateStatus(c: TouchControl?) {
-        status.text = if (c == null) "Drag a control to move it."
-        else "${c.label} selected  ·  size ${(c.size * 100).roundToInt()}%  ·  drag to move"
+        status.text = if (c == null) getString(R.string.editor_hint_drag)
+        else getString(R.string.editor_selected_status, c.label, (c.size * 100).roundToInt())
     }
 
     private fun save() {

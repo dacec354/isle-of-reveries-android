@@ -212,7 +212,11 @@ the game's keyboard defaults (movement: WASD — or the arrow keys depending on 
    without a gesture, hardware acceleration). `TouchOverlayView` sits above it and writes the raw
    gamepad state (`InputState`); physical controller key/motion events are merged into the same
    state. `AndroidHost.kt` is the only bridge to Android and backs the save files
-   (`fsRead/fsWrite/fsCreateFolder/fsDelete/fsList/fsMove/fsCopy`).
+   (`fsRead/fsWrite/fsCreateFolder/fsDelete/fsList/fsMove/fsCopy`). The game's own
+   **Quit / Exit** menu item ends in `window.close()` (Construct's Browser *Close* action);
+   `android-bridge.js` remaps that to `AndroidHost.exitApp()`, which calls `finishAndRemoveTask()`
+   so the app closes exactly like the desktop window would, instead of freezing on its darkened
+   last frame. The Android Back button keeps its own dialog (*Quit to launcher* / *Keep playing*).
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
 [runtime protocol notes](docs/runtime-notes.md) · [testing](docs/TESTING.md).

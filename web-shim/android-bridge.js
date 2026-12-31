@@ -15,6 +15,20 @@
  */
 (function () {
   "use strict";
+
+  // The game's own Quit/Exit item (Construct Browser plugin "Close" action) ends in
+  // window.close() in scripts/main.js. An Android WebView ignores window.close() for a page
+  // that was not opened by script, which left the game frozen on its darkened last frame.
+  // Route it to the host activity so the whole app exits, like the native PC window would.
+  if (window.AndroidHost && typeof window.AndroidHost.exitApp === "function") {
+    var exitApp = function () { window.AndroidHost.exitApp(); };
+    try {
+      Object.defineProperty(window, "close", { value: exitApp, configurable: true, writable: true });
+    } catch (e) {
+      try { window.close = exitApp; } catch (e2) { /* ignore */ }
+    }
+  }
+
   var host = window.AndroidHost;
   if (!host || typeof host.inputState !== "function") return;
   var pad = window.C3VirtualGamepad;

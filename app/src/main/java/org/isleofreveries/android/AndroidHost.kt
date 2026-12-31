@@ -1,5 +1,6 @@
 package org.isleofreveries.android
 
+import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -188,6 +189,19 @@ class AndroidHost(private val context: Context, private val input: InputState) {
     @JavascriptInterface
     fun toast(message: String) {
         mainHandler.post { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+    }
+
+    /**
+     * The game's own Quit/Exit menu item (Construct Browser plugin "Close" action) ends in
+     * window.close() in scripts/main.js. The shim routes that here so the whole app closes like
+     * the desktop window would.
+     */
+    @JavascriptInterface
+    fun exitApp() {
+        Log.i(TAG, "exitApp requested by the game")
+        mainHandler.post {
+            (context as? Activity)?.finishAndRemoveTask()
+        }
     }
 
     companion object {

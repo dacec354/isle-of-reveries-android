@@ -60,7 +60,7 @@ web-shim/                    bundled into the APK as assets by app/build.gradle.
   fs.js                      FileSystem plugin emulation (AndroidHost / IndexedDB / localStorage)
   steam.js                   Steamworks stub
   input.js                   virtual gamepad + synthetic keyboard
-  android-bridge.js          AndroidHost.inputState() polling → virtual gamepad
+  android-bridge.js          AndroidHost.inputState() polling → virtual gamepad; window.close() → AndroidHost.exitApp()
 scripts/                     build.sh / env.sh, extract-assets.py (desktop reference unpacker)
 ```
 
@@ -126,7 +126,10 @@ and the build offline-friendly.
     `TouchOverlayView` and physical-controller key/motion events write the same `InputState`.
 13. **Back** opens an "Leave Isle of Reveries?" dialog; *Quit to launcher* starts `MainActivity`
     with `EXTRA_SKIP_DIRECT=true` (so Start directly does not immediately relaunch the game) and
-    finishes the game activity.
+    finishes the game activity. **The game's own Quit/Exit menu item** is different: Construct's
+    Browser *Close* action calls `window.close()` in `scripts/main.js` (`_OnClose`), which a
+    WebView ignores; `android-bridge.js` overrides `window.close` with
+    `AndroidHost.exitApp()` → `finishAndRemoveTask()`, closing the whole app.
 
 ## Construct 3 `assets.dat` ("c3ab") format
 
@@ -274,10 +277,18 @@ are pushed to the virtual pad. The polling stops on `visibilitychange`/`blur` (p
 clears the native state too). The bridge stays idle when `AndroidHost` is absent, so desktop
 tests drive `C3VirtualGamepad` directly.
 
+It also maps the game's own exit path: `scripts/main.js` handles Construct's Browser *Close*
+action (`_OnClose`) with `window.close()`. Android WebView ignores `window.close()` for a page
+that was not opened by script (the game froze on its darkened last frame), so `android-bridge.js`
+replaces `window.close` with `AndroidHost.exitApp()`, and `AndroidHost` calls
+`finishAndRemoveTask()` on the activity. Without `AndroidHost` the original `window.close` is
+left untouched.
+
 ## `AndroidHost` bridge contract
 
 `GameActivity` calls `webView.addJavascriptInterface(AndroidHost(this, inputState), "AndroidHost")`.
-All methods are synchronous and return JSON strings (except `inputState`, `version`):
+All methods are synchronous and return JSON strings (except `inputState`, `version`, `toast`, `log`,
+`exitApp`):
 
 | Method | Returns |
 |---|---|
@@ -288,6 +299,7 @@ All methods are synchronous and return JSON strings (except `inputState`, `versi
 | `fsList(tag, path, recursive)` | `{ok:true, files:[...], folders:[...]}` |
 | `fsMove(tag, src, dest)`, `fsCopy(tag, src, dest)` | `{ok:true}` |
 | `inputState()` | `{"b":bitmask,"ax":x,"ay":y}` |
+| `exitApp()` | none — the game's own Quit/Exit (via `window.close`); finishes the activity and removes its task |
 | `version()`, `log(msg)`, `toast(msg)` | app version / logcat / toast |
 
 `tag` is accepted but all tags map to the same private save root. Paths are canonicalised and

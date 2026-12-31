@@ -39,7 +39,7 @@
     <string name="left_handed_desc">Mirror the touch gamepad layout horizontally</string>
     <string name="edit_layout">Edit control layout</string>
     <string name="game_files">Game files</string>
-    <string name="footer_note">No game files are included · Isle of Reveries © its authors</string>
+    <string name="footer_note">No game files are included · Isle of Reveries © desertcucco</string>
 
     <!-- Launcher: dialogs and progress -->
     <string name="preparing">Preparing…</string>

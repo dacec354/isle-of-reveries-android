@@ -9,9 +9,9 @@ import/export. Modelled after [BelmanteGu/CelesteAndroid](https://github.com/Bel
 a launcher that imports your legitimately owned PC game, a native Android host, touch controls and
 save transfer — no game files are included in this repository or in the APK.
 
-> **Unofficial project.** Not affiliated with or endorsed by the authors of Isle of Reveries
-> (desertcucco, Steam app 3100970). The game and all its assets remain theirs. You need your own
-> copy of the game; the app only reads the `www/assets.dat` file from it.
+> **Unofficial project.** Not affiliated with or endorsed by **desertcucco**, the developer and
+> publisher of Isle of Reveries (Steam app 3100970). The game and all its assets remain theirs. You
+> need your own copy of the game; the app only reads the `www/assets.dat` file from it.
 
 ---
 

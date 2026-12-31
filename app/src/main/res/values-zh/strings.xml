@@ -36,7 +36,7 @@
     <string name="left_handed_desc">把触摸手柄布局左右镜像</string>
     <string name="edit_layout">编辑按键布局</string>
     <string name="game_files">游戏文件</string>
-    <string name="footer_note">不包含任何游戏文件 · Isle of Reveries © 其作者</string>
+    <string name="footer_note">不包含任何游戏文件 · Isle of Reveries © desertcucco</string>
 
     <!-- 启动器：对话框与进度 -->
     <string name="preparing">准备中…</string>

@@ -14,13 +14,16 @@ JavaScript (WebGL canvas, module worker, WebAudio/WebM media) packed into `www/a
 executed by a CEF (Chromium Embedded Framework) shell. The native part of the PC build is only a
 thin wrapper:
 
-> Both PC builds ship the same Construct 3 web export at `www/assets.dat` (Windows launcher
+> Both PC builds ship a Construct 3 web export at `www/assets.dat` (Windows launcher
 > `Isle_of_Reveries.exe`, Linux launcher `Isle_of_Reveries`); the importer reads only that bundle,
-> so it is not tied to Windows. Everything below was verified against the **Linux** Steam build
-> (Build 26020230). The Windows build was not tested; because the app replaces the native wrapper
-> with `web-shim/` (written for the `linux-cef` export type found in the bundle), a Windows export
-> using a different wrapper protocol (e.g. `windows-webview2`) would need an extra shim path.
-> See [Limitations](TESTING.md#not-tested--known-gaps).
+> so it is not tied to Windows. The two exports differ in exactly one string: `scripts/main.js`
+> declares `exportType:"linux-cef"` on Linux and `exportType:"windows-webview2"` on Windows (the
+> rest of `main.js` is byte-identical, and `c3runtime.js` contains both platform paths).
+> `GameHttpServer` rewrites `exportType:"windows-webview2"` to `"linux-cef"` while serving, so
+> Windows bundles (including the community Chinese patch, built from the Windows depot) run
+> through the same `linux-cef` wrapper shim. The Linux build (Build 26020230) is verified on a
+> real Odin; the Windows-built Chinese bundle is verified in the Chromium harness. See
+> [Limitations](TESTING.md#not-tested--known-gaps).
 
 | PC file | What it is | Android replacement |
 |---|---|---|
@@ -84,6 +87,12 @@ and the build offline-friendly.
    (no file on disk is patched), plus all unpacked files with correct MIME types, CORS headers,
    `Cache-Control: no-store` and HTTP Range support for media. Missing `icons/icon-512.png`
    (referenced as a favicon by the export but absent from the bundle) simply returns 404.
+   `scripts/main.js` is served with `exportType:"windows-webview2"` rewritten to
+   `exportType:"linux-cef"` when present, so a Windows-built bundle (for example the community
+   Simplified Chinese patch) runs through the same `linux-cef` wrapper shim as the Linux build.
+   The only difference between the Linux and Windows `main.js` files is that one string; the
+   rewrite avoids needing a second `chrome.webview` transport and the Windows browser-only File
+   System Access API path (Android WebView does not have it).
 5. The WebView loads that URL with `AndroidHost` exposed as `window.AndroidHost` and the
    `TouchOverlayView` laid out above it.
 6. `scripts/main.js` constructs `RuntimeInterface({useWorker:true, exportType:"linux-cef", ...})`.
@@ -339,6 +348,26 @@ GameActivity key/motion ──┘       (touch + hardware merged)          │
   but keeps `saves/` and preferences — the same trade-off as CelesteAndroid.
 - **Uninstall** removes private storage (saves included); export first.
 
+## Community Simplified Chinese patch (optional)
+
+The patch [ZzySlhbcf/IsleOfReveriesHan](https://github.com/ZzySlhbcf/IsleOfReveriesHan) replaces
+only `www/assets.dat` on the PC install. Its bundle is built from the **Windows** export
+(`windows-webview2`) and adds: 24 `cnfont_*.webp` glyph sheets and matching `data.json` edits,
+28 redrawn images with baked-in Chinese text, and a display-layer translation hook appended to
+`scripts/c3runtime.js` (dictionary lookup in `SpriteFontText.SetText`, charset/cell extension in
+`C3.Plugins.Spritefont2.Type.UpdateSettings`). Because the app imports whatever `assets.dat` the
+user picks and the server rewrites the export type, importing the patched bundle works unchanged:
+
+- the Kotlin and Python unpackers both read the patched bundle (827 files, 74 MB);
+- the hook runs in the runtime worker (`self.__isleCNPatched === true`) and translates strings;
+- verified in Chromium with real PC saves: the load-choice screen shows “朝圣者圣殿”, the EQUIP
+  panel shows “装备 / 朝圣者之剑” (`docs/media/zh-load.png`, `docs/media/zh-equip.png`);
+- the patch's own bundled title/slot labels (LOAD / NEW / BACK) stay English — that is how the
+  patch is.
+
+The patched bundle is third-party and not redistributed here. The app never validates hashes, so
+any repacked `c3ab` bundle containing the required runtime files is accepted.
+
 ## Security / legal
 
 - No game data is in the repo or APK. The importer only accepts a bundle that parses as `c3ab`
@@ -351,13 +380,22 @@ GameActivity key/motion ──┘       (touch + hardware merged)          │
 
 ## Known limitations
 
-- The APK was built but not installed on a physical Android device in the authoring workspace (no
-  adb device, no KVM for an emulator). The Android-independent layers were verified end-to-end in
-  Chromium (see [TESTING.md](TESTING.md)); first-run device quirks should be visible in
-  `adb logcat -s IORLauncher IORGame IORHost IORWeb` (the WebView console is forwarded there).
+- **Device verification:** installed and run on an AYN Odin 3 Portal (Android 15): launcher,
+  PLAY, WebView loading the loopback server, title screen, save-slot screen, and tens of minutes of
+  play at ~60 fps (user report). On-device fixes: apply immersive mode only after `setContentView`
+  (calling `window.insetsController` earlier threw an NPE on Android 15), declare the `INTERNET`
+  permission (needed even for a 127.0.0.1 socket), and give the wordmark explicit WRAP
+  `LayoutParams` (the default MATCH_PARENT in a vertical LinearLayout clipped it to "ISLE").
+  Still not exercised from the UI: SAF import/export, layout editor, hardware gamepad, big
+  in-game save write, multiplayer, audio measurements.
+- **Windows vs Linux bundles:** identical except `exportType` in `scripts/main.js`, rewritten on
+  the fly. The Windows-built Chinese patch bundle is verified in Chromium; the official English
+  Windows bundle was not tested separately.
 - Steam features are stubbed (achievements, overlay, Cloud, leaderboards). The game does not
   require them. Multiplayer state is still saved to `MultiplayerState.json` (local file).
 - The game is 16:9; non-16:9 screens get letterbox bars. There is no crop/widescreen patch.
+- The touch overlay's idle fade makes the controls faint after ~2.6 s; they come back on touch
+  (can be disabled in settings).
 - Some Android WebViews may not expose `Gamepad` or `OffscreenCanvas` WebGL in workers; the
   runtime falls back to main-thread mode automatically, and the virtual gamepad injection does not
   depend on native Gamepad support.

@@ -146,6 +146,22 @@ class GameHttpServer(
                     sendStatus(out, 404, "Not Found")
                     return
                 }
+
+                // The Windows Steam export is a "windows-webview2" Construct build; the Linux
+                // build is "linux-cef". Apart from that one string in scripts/main.js the web
+                // export is identical, and our shim implements the linux-cef wrapper protocol,
+                // so rewrite the export type on the fly. This also makes Windows-built asset
+                // bundles (including the community Chinese patch, which is based on the
+                // Windows build) run in our WebView wrapper without touching any game file.
+                if (rel == "scripts/main.js") {
+                    val js = file.readText(Charsets.UTF_8)
+                    val windows = "exportType:\"windows-webview2\""
+                    if (js.contains(windows)) {
+                        val rewritten = js.replace(windows, "exportType:\"linux-cef\"")
+                        sendBytes(out, 200, "OK", "text/javascript; charset=utf-8", rewritten.toByteArray(Charsets.UTF_8), null, head, null)
+                        return
+                    }
+                }
                 val size = file.length()
                 val range = headers["range"]
                 if (range != null && range.startsWith("bytes=")) {

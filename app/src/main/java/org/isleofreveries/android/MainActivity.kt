@@ -214,9 +214,11 @@ class MainActivity : Activity() {
         }
         val title = Ui.label(this, "ISLE OF REVERIES", 26f, Ui.INK, bold = true, letterSpacing = 0.10f)
         title.setShadowLayer(Ui.dp(this, 8f).toFloat(), 0f, Ui.dp(this, 2f).toFloat(), Color.argb(170, 0, 0, 0))
-        titles.addView(title)
+        // Explicit WRAP params: the default LayoutParams of a child in a vertical LinearLayout is
+        // MATCH_PARENT, which made the title wrap at the subtitle's width and clip to "ISLE".
+        titles.addView(title, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         titles.addView(Ui.label(this, "Ready to play", 12f, Ui.AMBER_LIGHT, bold = true, letterSpacing = 0.08f), Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, top = Ui.dp(this, 4f)))
-        hero.addView(titles)
+        hero.addView(titles, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.addView(hero, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
 
         val play = Ui.button(this, "PLAY", Ui.AMBER, Ui.ON_AMBER, sizeSp = 21f, radiusDp = 12f, letterSpacing = 0.18f) { startGame() }

@@ -38,13 +38,17 @@ loopback server (desktop Chromium harness; see [docs/TESTING.md](docs/TESTING.md
 | <img src="docs/media/title.png" width="420" alt="Title screen"> | <img src="docs/media/gameplay.png" width="420" alt="In-game dungeon"> |
 | **Save slots** | **Pause / Equip menu** |
 | <img src="docs/media/slots.png" width="420" alt="Save slots"> | <img src="docs/media/pause.png" width="420" alt="Pause menu"> |
+| **Chinese patch — load choice** | **Chinese patch — EQUIP** |
+| <img src="docs/media/zh-load.png" width="420" alt="Chinese load choice"> | <img src="docs/media/zh-equip.png" width="420" alt="Chinese equip panel"> |
+| **Launcher on the Odin 3 Portal** | **Running on the Odin 3 Portal** |
+| <img src="docs/media/device-launcher.png" width="420" alt="Launcher on device"> | <img src="docs/media/device-gameplay.png" width="420" alt="Game on device"> |
 
 ## Requirements
 
 | | |
 |---|---|
 | **Device** | Android 8.0+ (API 26), any ABI supported by the system WebView (ARM64 phone/handheld, emulator, x86_64). Tested build targets the AYN Odin 3 Portal (Android 15, 16:9 landscape). |
-| **Game** | Your own **PC (Steam) copy of Isle of Reveries — the Windows or the Linux build**; the importer only needs `www/assets.dat` (~71 MB), which both platform depots ship. Verified with the **Linux** Steam build (Build 26020230); the Windows build is the same Construct 3 desktop export and is expected to work identically, but was not tested here. |
+| **Game** | Your own **PC (Steam) copy of Isle of Reveries — the Windows or the Linux build**; the importer only needs `www/assets.dat` (~71 MB), which both platform depots ship. The **Linux** Steam build (26020230) is verified on device; the **Windows** build is a `windows-webview2` Construct export whose only difference is one string in `scripts/main.js`, which the server rewrites to `linux-cef` on the fly — verified in Chromium with a Windows-built bundle (the community Chinese patch, see below). |
 | **Storage** | ~74 MB for the unpacked game + your saves. Importing peaks at roughly 220 MB (old + new copy + the copy of `assets.dat`), which is cleaned up afterwards. |
 | **Input** | On-screen touch controls, a physical controller, or a keyboard. |
 
@@ -73,6 +77,29 @@ loopback server (desktop Chromium harness; see [docs/TESTING.md](docs/TESTING.md
 
 The app is just a launcher: you can remove the imported game files again from **Game files**, and
 your saves are kept.
+
+### Chinese localization (community patch)
+
+The game ships in English. A fan-made Simplified Chinese patch exists:
+[ZzySlhbcf/IsleOfReveriesHan](https://github.com/ZzySlhbcf/IsleOfReveriesHan) (see also its
+Steam guide). Its installer for the PC version simply replaces `www/assets.dat` with a patched
+bundle (Chinese fonts/sheets + a display-layer translation hook). **That works here too**, because
+this app imports exactly that file and never checks a hash:
+
+1. Get the patched `www/assets.dat` from the patch's repository/release (it is built from the
+   Windows Steam build, so its `scripts/main.js` says `windows-webview2`).
+2. Copy it to the phone (e.g. `Download/IsleOfReveriesHan/assets.dat`) and use **Game files →
+   Re-import** / **Select game files** → *pick www/assets.dat* to import it (or replace the file in
+   the game folder on your PC before importing).
+3. Start the game — the app rewrites the export type at serve time, the patch's runtime hook runs
+   in the game worker and translates dialogue, items, load-slot details and many images.
+
+The bundle must match the game version the patch supports (currently Steam Build **26020230**).
+The mod itself is third-party and not included here — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Verified in the Chromium harness with a real PC save: the load screen shows “朝圣者圣殿”, the
+EQUIP panel shows “装备 / 朝圣者之剑” ([zh-load.png](docs/media/zh-load.png),
+[zh-equip.png](docs/media/zh-equip.png)). A few baked-in title/slot labels (e.g. LOAD / NEW / BACK)
+remain English in the patch itself.
 
 ### Saves: PC ↔ Android
 
@@ -137,9 +164,11 @@ the game's keyboard defaults (movement: WASD — or the arrow keys depending on 
    extracted to a staging folder; the old install is only replaced on success.
 2. **Serve** — `GameHttpServer.kt` listens on `127.0.0.1` (preferring port 39361, otherwise a free
    port) with an unguessable per-session path token, and serves the unpacked export with the right
-   MIME types and Range support. It injects `web-shim/*.js` into `index.html` before `</head>`, so
-   nothing on disk is patched and app updates apply immediately.
-3. **Shim** — the export is a `linux-cef` Construct 3 build. `web-shim/wrapper.js` implements the
+   MIME types and Range support. It injects `web-shim/*.js` into `index.html` before `</head>` (so
+   nothing on disk is patched and app updates apply immediately) and rewrites the Windows export's
+   `exportType:"windows-webview2"` to `"linux-cef"` in `scripts/main.js` on the fly.
+3. **Shim** — the shim implements the `linux-cef` Construct 3 wrapper protocol (Linux builds use
+   it natively; Windows builds are rewritten to it by the server). `web-shim/wrapper.js` implements the
    `c3_linux_cef_sendmessage` / message-callback protocol; `fs.js` emulates the FileSystem wrapper
    extension (saves), `steam.js` answers the Steamworks plugin with `isAvailable: false` (the game
    does not require Steam to play), and `input.js` provides a virtual gamepad read through
@@ -175,21 +204,27 @@ instructions and CI notes: [docs/BUILDING.md](docs/BUILDING.md).
 
 - **Platform coverage (Windows vs Linux PC builds):** the app only reads `www/assets.dat`, the
   Construct 3 web export shared by the Windows and Linux Steam builds, so there is no
-  Windows-only requirement. Our end-to-end verification used the **Linux** Steam build (Build
-  26020230, the copy installed on this machine); the Windows build was not run here. If the
-  Windows export turns out to use a different desktop wrapper type inside its `www/assets.dat`
-  (the shim currently implements the `linux-cef` wrapper protocol), the shim would need a
-  Windows-wrapper path — report the console log from `chrome://inspect` / `adb logcat -s IORWeb`
-  if a Windows-imported copy fails to start.
-- **Not yet run on a physical device in this workspace.** The build environment had no connected
-  Android device and no KVM, so the APK was compiled but the on-device UI could not be exercised
-  here. Everything below the Android UI layer was tested end-to-end in desktop Chromium with the
-  real game files (see [docs/TESTING.md](docs/TESTING.md)); install the APK on your Odin/phone and
-  report anything that misbehaves. `adb logcat -s IORLauncher IORGame IORHost IORWeb` shows the logs.
-- **Some flows were only partially exercised in the browser harness:** loading a real 1.35 MB PC
-  save, writing `settings.json`/`SystemLoad.json`, menus, movement, jump and attack were verified;
-  triggering a big in-game save write (`<Slot>_Auto/_Manual.json`), audio output, frame rate on real
-  GPUs and multiplayer were not. See [docs/TESTING.md](docs/TESTING.md#not-tested--known-gaps).
+  Windows-only requirement. `scripts/main.js` differs between the two platform exports by one
+  string (`exportType:"linux-cef"` vs `exportType:"windows-webview2"`); `GameHttpServer`
+  rewrites `windows-webview2` to `linux-cef` while serving, and our shim implements the
+  `linux-cef` wrapper protocol. The **Linux** build (26020230) is verified on a real Odin; the
+  **Windows** export path is verified in Chromium with the Windows-built bundle from the
+  community Chinese patch. The official English Windows bundle was not tested separately, but it
+  uses the same export type and file layout; if a future game update changes the bundle format the
+  importer rejects it cleanly ("not an Isle of Reveries assets.dat").
+- **Device verification (Odin 3 Portal, Android 15):** the launcher (`docs/media/device-launcher.png`),
+  PLAY → WebView → title screen → save-slot screen (`docs/media/device-gameplay.png`) were verified
+  on the device, and the game was played for tens of minutes at ~60 fps (user report). Three bugs
+  found on device were fixed: an immersive-mode NPE before `setContentView`, a missing `INTERNET`
+  permission (needed for the loopback server), and the wordmark being clipped to "ISLE".
+- **Some flows were only partially exercised:** the browser harness verified loading a real 1.35 MB
+  PC save, writing `settings.json`/`SystemLoad.json`, menus, movement, jump and attack; SAF
+  import/export from the UI, the layout editor, hardware gamepad forwarding, triggering a big
+  in-game save write (`<Slot>_Auto/_Manual.json`), output audio and multiplayer were not. See
+  [docs/TESTING.md](docs/TESTING.md#not-tested--known-gaps).
+- **Touch overlay idle fade** can make the controls nearly invisible on bright backgrounds if you
+  do not touch for a while; touching the screen again brings them back. Turn off *Fade controls
+  while idle* in Settings if you prefer them always visible.
 - **Steam features are stubbed.** Achievements, leaderboards, Steam overlay and Steam Cloud are not
   available on Android; the game's event code does not use the Steamworks plugin, so play is
   unaffected. Save transfer is done with Import/Export saves.

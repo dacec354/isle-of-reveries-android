@@ -10,7 +10,8 @@ This page records what was verified, how, and what was **not** verified.
 | Loopback server + shim injection + AndroidHost bridge contract | Real `GameHttpServer.kt` compiled on a JVM, serving the unpacked export, WebView shim files and a mocked `AndroidHost` in Chromium via Playwright | 5 shim scripts return 200; `C3ShimFS.backend = "AndroidHost"`; bridge polling; Start→A navigation enters the new-game intro; `SystemLoad.json` written through the mock bridge (screenshot `.ref/ior-jvm/shots/`) |
 | Full runtime with the real game (desktop Chromium) | Unpacked export + `web-shim/` served locally; virtual gamepad and synthetic keyboard; real PC saves seeded | Title screen → save slots → LOAD → MANUAL → **loaded a 1,356,619-character PC save** → in-game world with HUD; left stick movement, Jump and Start (EQUIP) work; real `settings.json` write round-trip; new-game intro works without saves. Screenshots: `docs/media/`, logs/shots in `.ref/reveries-test/shots/` |
 | APK build | `./scripts/build.sh assembleDebug` (online and offline) + `aapt2` / `zipinfo` checks | `app/build/outputs/apk/debug/app-debug.apk` (~920 KB); package `org.isleofreveries.android`, versionName 1.0.0, minSdk 26, target/compile 35, label "Isle of Reveries"; manifest has the three activities; APK assets contain `wrapper.js`, `fs.js`, `steam.js`, `input.js`, `android-bridge.js` |
-| On-device UI (launcher, touch overlay, editor, import via SAF, on-device WebView) | **Not run** — no Android device was connected and /dev/kvm is unavailable, so no emulator either | Needs a first run on a real phone/Odin; see "Not tested" below |
+| Windows-built bundle (community Chinese patch) | Downloaded `www/assets.dat` from [ZzySlhbcf/IsleOfReveriesHan](https://github.com/ZzySlhbcf/IsleOfReveriesHan) (md5 `ca53b9…`, 75,169,868 bytes); extracted with both parsers; served by `GameHttpServer` (with the `windows-webview2` → `linux-cef` rewrite) + `web-shim/` + mock `AndroidHost` in Chromium; real PC saves seeded | 827 files, 74 MB; Kotlin and Python output identical; runtime hook runs (`__isleCNPatched` true) and translates; load-choice screen shows “朝圣者圣殿”, EQUIP shows “装备 / 朝圣者之剑” (`docs/media/zh-load.png`, `zh-equip.png`); real save loads into the world. Some baked-in menu labels (LOAD / NEW / BACK) stay English, as in the patch itself |
+| On-device (AYN Odin 3 Portal, Android 15) | `adb install`, APK launched, game files + saves seeded via `run-as`, screenshots + logcat | Launcher renders with the game icon and save summary (`docs/media/device-launcher.png`); PLAY → WebView → title → save-slot screen (`docs/media/device-gameplay.png`); game played for tens of minutes at ~60 fps (user report). Fixed on-device bugs: immersive NPE before `setContentView`, missing `INTERNET` permission, wordmark clipped to "ISLE". Not exercised from the UI: SAF import/export, layout editor, hardware gamepad, big save write, multiplayer |
 
 ## 1. Bundle parser
 
@@ -92,26 +93,62 @@ APK contents checked with `unzip -l`: `assets/wrapper.js`, `assets/fs.js`, `asse
 `assets/input.js`, `assets/android-bridge.js`, `res/font/pixelify.ttf`,
 `res/xml/backup_rules.xml`. No game files are included.
 
+## 5. Windows-built bundle and the Simplified Chinese patch
+
+The Windows Steam export differs from the Linux one only in `scripts/main.js`
+(`exportType:"windows-webview2"` vs `"linux-cef"`). The optional community Chinese patch is built
+from the Windows bundle. Tested on its `www/assets.dat`:
+
+- our Python reference unpacker and the Kotlin `C3ab.kt` both extract **827 files / 74 MB** and
+  produce identical trees (`diff -rq` clean), including 24 added `images/cnfont_*.webp` sheets;
+- served through `GameHttpServer` with the export-type rewrite, the shim loads normally
+  (`fsBackend = AndroidHost`, `__isleCNPatched = true` in the runtime worker); the hook translates
+  strings (`Timelocked Villa` → `时锁别墅`, `Garden of Ambition` → `野心花园`, …) and the patched
+  images/fonts are served (verified by md5 over HTTP);
+- with the real PC save seeded, the flow title → Start → A → A → A loads the save: the load-choice
+  screen shows “朝圣者圣殿” and the in-game EQUIP panel shows “装备” and “朝圣者之剑”
+  (`docs/media/zh-load.png`, `docs/media/zh-equip.png`); movement and input still work;
+- the patch's own title/slot labels (LOAD / NEW / BACK) remain English in patched images; that is
+  how the patch ships.
+
+The official English **Windows** bundle was not tested separately (same export type and layout).
+
+## 6. On-device verification (AYN Odin 3 Portal, Android 15, serial 139e879a)
+
+- APK installed with `adb install -r`; game files (801 files, 72 MB) and the user's PC saves seeded
+  into private storage via `run-as` (debug build).
+- Launcher screenshot: `docs/media/device-launcher.png` (game icon from the imported files,
+  "4 saves · 2.6 MB", settings switches). Gameplay screenshot: `docs/media/device-gameplay.png`
+  (title → save-slot screen, over the Odin's own performance overlay: 58 FPS in that frame).
+- Bugs found and fixed on device:
+  1. `GameActivity.applyImmersive()` called `window.insetsController` before `setContentView` →
+     `NullPointerException` from `PhoneWindow.getInsetsController` on Android 15 (app crashed when
+     PLAY was tapped). Fixed by calling it after `setContentView` via
+     `window.decorView.windowInsetsController`.
+  2. Missing `<uses-permission android:name="android.permission.INTERNET"/>` → loopback socket
+     failed with `EPERM`. Added.
+  3. Ready screen wordmark showed only "ISLE": a TextView added to a vertical LinearLayout gets
+     MATCH_PARENT width by default, so it wrapped at the subtitle's width and clipped. Explicit
+     WRAP LayoutParams fixed it.
+- Played for tens of minutes at roughly 60 fps (user report); audio and touch input are working in
+  play.
+
 ## Not tested / known gaps
 
-- **Windows PC build**: all game-level verification used the Steam **Linux** build (Build
-  26020230, installed in this workspace). The Windows depot ships the same `www/assets.dat`
-  (Construct 3 desktop export, `Isle_of_Reveries.exe`) and should import the same way, but it was
-  not run here. If its web export uses a different wrapper protocol than `linux-cef`, the shim
-  needs a Windows-wrapper addition.
-- **On-device Android UI**: launcher layout/insets, SAF folder/document pickers, import progress,
-  the `WebView` loading the loopback server, touch overlay gestures, layout editor, hardware
-  controller forwarding, immersive mode and the back dialog have only been compiled and reviewed,
-  not exercised on a device or emulator in this workspace. Run
-  `adb logcat -s IORLauncher IORGame IORHost IORWeb` on first launch; the WebView console is
-  forwarded there, and debug builds support `chrome://inspect`.
+- **Official English Windows bundle**: not tested separately; the Windows-built Chinese patch
+  bundle was (see §5).
+- **On-device UI still not exercised from the UI**: SAF import/export pickers, the layout editor,
+  the back dialog and hardware-controller forwarding have only been compiled and reviewed; the
+  device runs during testing were seeded with `run-as`. `adb logcat -s IORLauncher IORGame IORHost
+  IORWeb` shows app + WebView logs, and debug builds support `chrome://inspect`.
 - **Big in-game save write**: the browser harness observed `settings.json` and
   `SystemLoad.json` writes and a 1.35 MB save **read**, but did not trigger the game's own
   `<Slot>_Manual.json` / `_Auto.json` **write** (it happens at a save point). The write path is
   the same `fsWrite` used for `settings.json`, and `AndroidHost` writes atomically via
-  `File.writeText`, so it should work; check the save folder after playing.
-- **Audio output** in WebView (first-touch unlock, latency) was not listened to.
-- **Real GPU performance / thermals** were not measured (desktop test used SwiftShader).
+  `File.writeText`; check the save folder after playing on device.
+- **Audio / performance**: the game was played on the Odin for tens of minutes at roughly 60 fps
+  (user report); audio was audible, but latency/quality were not measured, and thermals were not
+  profiled. Desktop tests used SwiftShader.
 - **Physical controller index**: the virtual pad is index 0 and overrides
   `navigator.getGamepads()`; hardware controllers are instead merged on the Android side into
   `InputState`, so the game's `GamepadIndex_1` setting should stay 0 (default).

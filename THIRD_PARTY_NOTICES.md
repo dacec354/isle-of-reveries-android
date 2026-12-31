@@ -23,6 +23,15 @@ runtime files (`scripts/*.js`, `data.json`, etc.) come from the user's own game 
 are never redistributed here. `web-shim/` is an independent compatibility layer that
 implements the small part of the desktop ("linux-cef") wrapper protocol the export talks to.
 
+## Simplified Chinese patch (optional, third-party, not included)
+
+The optional community Simplified Chinese patch by **ZzySlhbcf**
+([IsleOfReveriesHan](https://github.com/ZzySlhbcf/IsleOfReveriesHan)) replaces the game's
+`www/assets.dat`. It is not part of this repository and is not redistributed in the APK; users
+install it themselves from its own source. This project only supports importing such a patched
+bundle (the game's `scripts/main.js` export type is rewritten from `windows-webview2` to
+`linux-cef` while served).
+
 ## CelesteAndroid (inspiration)
 
 The launcher flow, touch-control editor, widescreen/save approach and documentation style

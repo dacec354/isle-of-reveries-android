@@ -58,7 +58,6 @@ class GameActivity : Activity() {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-        applyImmersive()
 
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
@@ -78,6 +77,9 @@ class GameActivity : Activity() {
         loading = buildLoadingView()
         root.addView(loading, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        // Must run after setContentView(): before the decor view exists,
+        // Window.getInsetsController() throws a NullPointerException on Android 15.
+        applyImmersive()
 
         try {
             // web-shim/ is merged into the APK assets by app/build.gradle.kts.
@@ -166,7 +168,9 @@ class GameActivity : Activity() {
     private fun applyImmersive() {
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let {
+            // window.decorView installs the decor if it does not exist yet; window.insetsController
+            // alone crashes with an NPE before the decor exists (Android 15).
+            window.decorView.windowInsetsController?.let {
                 it.hide(WindowInsets.Type.systemBars())
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }

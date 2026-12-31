@@ -113,7 +113,7 @@ from the Windows bundle. Tested on its `www/assets.dat`:
 
 The official English **Windows** bundle was not tested separately (same export type and layout).
 
-## 6. On-device verification (AYN Odin 3 Portal, Android 15, serial 139e879a)
+## 6. On-device verification (AYN Odin 3 Portal, Android 15)
 
 - APK installed with `adb install -r`; game files (801 files, 72 MB; later replaced by the
   827-file Chinese bundle) and the user's PC saves seeded into private storage via `run-as`

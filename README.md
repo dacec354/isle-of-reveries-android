@@ -13,6 +13,10 @@ save transfer — no game files are included in this repository or in the APK.
 > publisher of Isle of Reveries (Steam app 3100970). The game and all its assets remain theirs. You
 > need your own copy of the game; the app only reads the `www/assets.dat` file from it.
 
+**Download:** prebuilt APKs are published in
+[Releases](https://github.com/dacec354/isle-of-reveries-android/releases). No game files are
+included — import your own copy as described below.
+
 ---
 
 ## Features
